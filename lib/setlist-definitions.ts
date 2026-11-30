@@ -84,7 +84,9 @@ export const setlists: Setlist[] = [
     kicker: "WHO DECIDES THE RULES",
     tagline: "Consensus changes, chain splits, and the long argument over who gets to make them.",
     accent: "protocol",
-    limit: 24,
+    // Every chain split and contested activation in the archive fits; 2026's BIP 110 and
+    // eCash forks would otherwise push out the SegWit2x story's opening chapters.
+    limit: 26,
     select: (event) =>
       event.kind === "fork"
       || (event.kind === "activation" && event.significance !== "context")

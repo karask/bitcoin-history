@@ -112,6 +112,22 @@ test("records from the October 2026 review are placed in their shows", () => {
   }
 });
 
+test("records from the November 2026 review join their shows", () => {
+  for (const [slug, id] of Object.entries({
+    "bip110-forced-soft-fork-fails": "fork-wars",
+    "ecash-hard-fork-launches": "fork-wars",
+    "binance-north-korea-theft": "broken-trust",
+  })) {
+    assert.ok(bySlug.has(slug), `${slug} is not in the corpus`);
+    assert.ok(slugsOf(id).has(slug), `${slug} is not in ${id}`);
+  }
+  // Fork Wars grew to hold every split and contested activation, so the SegWit2x thread
+  // still opens with the New York agreement.
+  for (const slug of ["new-york-agreement-segwit2x", "segwit-miner-signaling-begins"]) {
+    assert.ok(slugsOf("fork-wars").has(slug), `${slug} dropped from fork-wars`);
+  }
+});
+
 test("the machine's minor chapters are about mining, not merely tagged with it", () => {
   const machine = show("the-machine");
   for (const event of machine) {
