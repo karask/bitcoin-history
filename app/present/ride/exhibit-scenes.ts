@@ -285,11 +285,15 @@ export function protocolScene(k: ExhibitKit) {
     block(-10, 5, 1); block(-4, 5, 1); k.tube([[-10, 5, 1], [-4, 5, 1]], .15);
     for (const branch of [-1, 1]) {
       const y = branch < 0 ? 5 : 10;
-      k.tube([[-4, 5, 1], [1, y, 0], [8, y, 0]], .13, branch > 0 && state === "cancelled" ? m.red : m.brass);
-      block(3, y, 0, branch < 0 ? m.brass : m.blue); block(10, y, 0, branch < 0 ? m.brass : m.blue);
+      const failed = branch > 0 && (state === "cancelled" || state === "stalled");
+      // A stalled branch got as far as two blocks and stopped, so it stops short of the main chain's tip.
+      const end = branch > 0 && state === "stalled" ? 3 : 8;
+      k.tube([[-4, 5, 1], [1, y, 0], [end, y, 0]], .13, failed ? m.red : m.brass);
+      block(3, y, 0, branch < 0 ? m.brass : failed ? m.red : m.blue);
+      if (!(branch > 0 && state === "stalled")) block(10, y, 0, branch < 0 ? m.brass : m.blue);
     }
     if (state === "cancelled") for (const a of [-.7, .7]) k.box(8, 10, 2, .32, 5, .22, m.red).rotation.z = a;
-    k.mark(state === "cancelled" ? "cancelled-branch" : "separate-chains");
+    k.mark(state === "cancelled" ? "cancelled-branch" : state === "stalled" ? "stalled-minority-branch" : "separate-chains");
   } else if (motif === "segwit") {
     if (state === "active") {
       segwitBlock(k);
@@ -580,10 +584,13 @@ export function securityScene(k: ExhibitKit) {
     if (motif === "server") k.server(10, -5, false, 5);
     else {
       k.box(10, 3, 2, 8, 5, 6, m.panel);
-      const asset = motif === "ether" ? "ETH" : motif === "nem" ? "NEM" : "BTC";
-      k.coin(10, 7.7, 2, 2.5, asset);
-      k.label(state === "recovered" ? "RECOVERED FUNDS" : `${asset} / STOLEN ASSETS`, 10, 3.2, 5.05, 7, 2.3);
-      k.mark(`affected-asset:${asset}`);
+      const multi = motif === "multi-chain";
+      const asset = motif === "ether" ? "ETH" : motif === "nem" ? "NEM" : multi ? "ETH" : "BTC";
+      // A multi-chain theft shows a small stack of mixed coins: mostly ether, some bitcoin.
+      if (multi) { k.coin(8.4, 7.4, 1.6, 1.9, "ETH"); k.coin(11.6, 7.4, 2.4, 1.9, "BTC"); k.coin(10, 9.6, 2, 1.6, "+8"); }
+      else k.coin(10, 7.7, 2, 2.5, asset);
+      k.label(state === "recovered" ? "RECOVERED FUNDS" : multi ? "10 CHAINS / STOLEN ASSETS" : `${asset} / STOLEN ASSETS`, 10, 3.2, 5.05, 7, 2.3);
+      k.mark(multi ? "affected-asset:MULTI-CHAIN" : `affected-asset:${asset}`);
     }
     const start = state === "recovered" ? 10 : -5, end = state === "recovered" ? -5 : 10;
     k.tube([[start, 9, 2], [0, 13, 2], [end, 10, 2]], .14, state === "recovered" ? m.green : m.red);

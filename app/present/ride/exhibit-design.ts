@@ -222,6 +222,12 @@ assign("law", "senate-bill", "cloture-failed", `clarity-act-senate-cloture-fails
 assign("court", "ruling", "partial-verdict", `roman-storm-tornado-cash-verdict`);
 assign("court", "sentencing", "sentenced", `samourai-founders-sentenced`);
 
+// November 2026 additions. BIP 110's branch stalled rather than being called off, so it
+// gets its own "stalled" state; Binance's theft spanned ten chains and was mostly not BTC.
+assign("protocol", "split", "stalled", `bip110-forced-soft-fork-fails`);
+assign("protocol", "split", "forked", `ecash-hard-fork-launches`);
+assign("security", "multi-chain", "stolen", `binance-north-korea-theft`);
+
 export const exhibitDesigns: Readonly<Record<string, Readonly<ExhibitDesign>>> = designs;
 export function exhibitDesign(event: Pick<PresentationEvent, "slug">): Readonly<ExhibitDesign> {
   // A safe archival display for future records; coverage tests require an explicit
