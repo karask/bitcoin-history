@@ -6407,7 +6407,8 @@
     ],
     "related": [
       "dmm-bitcoin-hack",
-      "coinbase-customer-data-theft"
+      "coinbase-customer-data-theft",
+      "binance-north-korea-theft"
     ]
   },
   {
@@ -7201,7 +7202,8 @@
     ],
     "related": [
       "ordinals-protocol-launch",
-      "brc20-experiment-deployed"
+      "brc20-experiment-deployed",
+      "bip110-forced-soft-fork-fails"
     ]
   },
   {
@@ -7896,6 +7898,71 @@
     ]
   },
   {
+    "slug": "bip110-forced-soft-fork-fails",
+    "date": "2026-08-08",
+    "precision": "day",
+    "title": "BIP 110's forced soft fork fails to win miners",
+    "summary": "Mandatory signaling for a temporary soft fork limiting arbitrary data began at block 961,632, but miners did not follow and its nodes were left on a stalled two-block chain.",
+    "details": "BIP 110, proposed in December 2025 by the pseudonymous Dathon Ohm, would have capped output scripts, data pushes and several Taproot features for one year, in reaction to Bitcoin Core v30's relaxed OP_RETURN policy. Miner signaling peaked at about 2.5% against a 55% threshold. When the mandatory window opened, BIP 110 nodes rejected the first non-signaling block and split off onto a minority chain that produced two blocks before stalling. The proposal was marked Closed the next day, and the main chain was unaffected.",
+    "whyItMatters": "Like the 2017 user-activated soft fork it echoed, BIP 110 tested whether nodes alone could force a rule change. This time almost no hashpower or economic activity followed, and the data-policy dispute stayed a matter of node policy rather than consensus.",
+    "category": "protocol",
+    "categories": [
+      "protocol",
+      "crisis"
+    ],
+    "kind": "fork",
+    "scope": "protocol",
+    "significance": "major",
+    "curated": true,
+    "places": [
+      {
+        "country": "XX"
+      }
+    ],
+    "tags": [
+      "BIP 110",
+      "soft fork",
+      "OP_RETURN",
+      "Bitcoin Knots",
+      "chain split",
+      "mandatory signaling"
+    ],
+    "actors": [
+      "Dathon Ohm",
+      "Bitcoin Knots users",
+      "Bitcoin miners",
+      "Bitcoin node operators"
+    ],
+    "evidence": "documented",
+    "sources": [
+      {
+        "title": "BIP 110: Reduced Data Temporary Softfork",
+        "publisher": "Bitcoin Improvement Proposals",
+        "url": "https://github.com/bitcoin/bips/blob/master/bip-0110.mediawiki",
+        "type": "primary"
+      },
+      {
+        "title": "BIP-110: Anatomy of a Failed Bitcoin Soft Fork",
+        "publisher": "Smarty Labs",
+        "url": "https://smartylabs.io/blog/bip-110-anatomy-of-a-failed-bitcoin-soft-fork",
+        "type": "secondary"
+      },
+      {
+        "title": "Bitcoin Fork August 2026: BIP-110, eCash, Covenants and the Quantum Clock",
+        "publisher": "AMINA Bank",
+        "url": "https://aminagroup.com/research/bitcoin-fork-august-2026-bip-110-ecash-covenants-and-the-quantum-clock/",
+        "type": "secondary"
+      }
+    ],
+    "related": [
+      "bitcoin-core-v30-op-return-policy",
+      "uasf-bip148"
+    ],
+    "technicalNote": "Mandatory signaling on version bit 4 was specified for blocks 961,632 to 963,647. Pre-activation outputs were exempt, and the rules were to expire after 52,416 blocks.",
+    "blockHeight": 961632,
+    "bip": 110
+  },
+  {
     "slug": "sec-proposes-regulation-crypto-assets",
     "date": "2026-08-18",
     "precision": "day",
@@ -7995,6 +8062,136 @@
     "related": [
       "clarity-act-passes-house",
       "clarity-act-senate-banking-advances"
+    ]
+  },
+  {
+    "slug": "ecash-hard-fork-launches",
+    "date": "2026-10-29",
+    "precision": "day",
+    "title": "The eCash hard fork splits from Bitcoin",
+    "summary": "Paul Sztorc's eCash forked Bitcoin's ledger at block 973,728, crediting holders one ECX per bitcoin and activating drivechains.",
+    "details": "Built by LayerTwo Labs, the fork activated the BIP 300 and BIP 301 drivechain proposals that Bitcoin never adopted, and launched with five sidechains. Unlike earlier forks, it did not copy every balance faithfully: part of the dormant early-mined coins attributed to Satoshi Nakamoto, about 500,000 ECX, went to pre-launch investors instead. Critics called this theft, although no bitcoin moved. First planned for block 964,000 in August, the chain launched with a small fraction of Bitcoin's hashpower.",
+    "whyItMatters": "It put two ideas Bitcoin had rejected, drivechain sidechains and a fork that reassigns copied coins, in front of the market instead of the consensus process.",
+    "category": "protocol",
+    "categories": [
+      "protocol",
+      "crisis"
+    ],
+    "kind": "fork",
+    "scope": "ecosystem",
+    "significance": "major",
+    "curated": true,
+    "places": [
+      {
+        "country": "XX"
+      }
+    ],
+    "tags": [
+      "eCash",
+      "ECX",
+      "hard fork",
+      "drivechains",
+      "BIP 300",
+      "Satoshi coins"
+    ],
+    "actors": [
+      "Paul Sztorc",
+      "LayerTwo Labs"
+    ],
+    "evidence": "well-supported",
+    "sources": [
+      {
+        "title": "eCash | ECX - Bitcoin fork, with Drivechains",
+        "publisher": "eCash",
+        "url": "https://ecash.com/",
+        "type": "primary"
+      },
+      {
+        "title": "Not a theft, but a statement: Inside the Bitcoin proposal to reassign Satoshi-linked coins",
+        "publisher": "CoinDesk",
+        "url": "https://www.coindesk.com/tech/2026/04/28/bitcoiners-are-calling-ecash-a-hard-fork-theft-but-it-doesn-t-even-touch-satoshi-s-btc",
+        "type": "secondary"
+      },
+      {
+        "title": "Bitcoin eCash Hard Fork Goes Live, Giving BTC Holders 1:1 ECX Tokens",
+        "publisher": "Cryptometer",
+        "url": "https://www.cryptometer.io/news/bitcoin-ecash-hard-fork-goes-live-giving-btc-holders-11-ecx-tokens/",
+        "type": "secondary"
+      }
+    ],
+    "related": [
+      "bitcoin-cash-fork",
+      "bip110-forced-soft-fork-fails"
+    ],
+    "technicalNote": "ECX balances copy Bitcoin's ledger at block 973,728, apart from the reassigned early coins. ECX and BTC are separate assets on separate networks, and the fork changes nothing on Bitcoin.",
+    "blockHeight": 973728
+  },
+  {
+    "slug": "binance-north-korea-theft",
+    "date": "2026-10-29",
+    "precision": "day",
+    "title": "Binance loses about $6.3 billion to North Korean hackers",
+    "summary": "Attackers drained Binance hot wallets across ten blockchains, most of it in about 20 minutes, in the largest crypto theft on record.",
+    "details": "Binance traced the breach to a compromised DevOps engineer's laptop, which gave the attackers access to a service that could submit withdrawals, and said their tooling destroyed its own traces. Within two days the FBI attributed the theft to North Korea's TraderTraitor group and asked exchanges to block the laundering addresses. Binance paused withdrawals, covered customer losses from its own funds and reopened on November 1. By mid-November more than $2.7 billion had been frozen.",
+    "whyItMatters": "At four times the size of the Bybit theft 20 months earlier, it showed that the industry's largest exchange was still exposed through its own staff and systems rather than through the chains.",
+    "category": "crisis",
+    "categories": [
+      "crisis",
+      "infrastructure"
+    ],
+    "kind": "failure",
+    "scope": "ecosystem",
+    "significance": "major",
+    "curated": true,
+    "places": [
+      {
+        "country": "KP"
+      }
+    ],
+    "tags": [
+      "Binance",
+      "TraderTraitor",
+      "Lazarus Group",
+      "exchange theft",
+      "North Korea"
+    ],
+    "actors": [
+      "Binance",
+      "TraderTraitor",
+      "Federal Bureau of Investigation",
+      "Richard Teng"
+    ],
+    "evidence": "well-supported",
+    "technicalNote": "Most of the stolen value was not bitcoin. Of the 628 laundering addresses the FBI listed, 608 were on Ethereum and 19 on Bitcoin, and the proceeds were converted mainly into ether.",
+    "sources": [
+      {
+        "title": "FBI links $6.3 billion Binance crypto heist to North Korean hackers",
+        "publisher": "BleepingComputer",
+        "url": "https://www.bleepingcomputer.com/news/security/fbi-links-63-billion-binance-crypto-heist-to-north-korean-hackers/",
+        "type": "secondary"
+      },
+      {
+        "title": "FBI blames TraderTraitor for Binance hack",
+        "publisher": "The Record",
+        "url": "https://therecord.media/fbi-blames-tradertraitor-for-binance-hack",
+        "type": "secondary"
+      },
+      {
+        "title": "What to know about the $6.3 billion hack on Binance",
+        "publisher": "The Associated Press via The Korea Times",
+        "url": "https://www.koreatimes.co.kr/world/20261031/what-to-know-about-the-63-bil-hack-on-binance-likely-the-biggest-ever-crypto-theft",
+        "type": "secondary"
+      },
+      {
+        "title": "FBI says US has seized $1.2 billion worth of cryptocurrency stolen from Binance",
+        "publisher": "The Associated Press via WOIO",
+        "url": "https://www.cleveland19.com/2026/11/15/fbi-says-us-has-seized-12-billion-worth-cryptocurrency-stolen-binance/",
+        "type": "secondary"
+      }
+    ],
+    "related": [
+      "bybit-exchange-theft",
+      "binance-bitcoin-hot-wallet-hack"
     ]
   }
 ]

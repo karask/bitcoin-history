@@ -13,8 +13,8 @@ const record = slug => all.find(e => e.slug === slug);
 const prices = JSON.parse(await readFile(new URL("../content/price-context.json", import.meta.url), "utf8")).values;
 const design = slug => exhibitDesign(record(slug));
 
-test("all 292 records have explicit, non-orphaned editorial assignments", () => {
-  assert.equal(all.length, 292);
+test("all 295 records have explicit, non-orphaned editorial assignments", () => {
+  assert.equal(all.length, 295);
   assert.deepEqual(Object.keys(exhibitDesigns).sort(), all.map(e => e.slug).sort());
   assert.equal(new Set(Object.values(exhibitDesigns).map(d => d.kind)).size, 24);
 });
@@ -30,6 +30,7 @@ test("important historical changes are not just swapped labels", () => {
     ["taproot-bips-published", "taproot-locks-in", "taproot-activates"],
     ["tesla-bitcoin-purchase-disclosed", "tesla-sells-most-bitcoin"],
     ["bitcoin-2017-cycle-high", "bitcoin-2018-cycle-low"],
+    ["bitcoin-cash-fork", "segwit2x-hard-fork-cancelled", "bip110-forced-soft-fork-fails"],
   ]) assert.equal(new Set(slugs.map(s => JSON.stringify(design(s)))).size, slugs.length, slugs.join(" / "));
 });
 
@@ -38,6 +39,9 @@ test("scenes encode the affected asset and do not imply a conviction or enacted 
   try {
     for (const [slug, artifact] of [
       ["coincheck-hack", "affected-asset:NEM"], ["bybit-exchange-theft", "affected-asset:ETH"],
+      ["binance-north-korea-theft", "affected-asset:MULTI-CHAIN"],
+      ["bip110-forced-soft-fork-fails", "stalled-minority-branch"],
+      ["ecash-hard-fork-launches", "separate-chains"],
       ["coinbase-customer-data-theft", "identity-records-not-coin-theft"],
       ["charlie-shrem-charged", "allegations-not-conviction"],
       ["fit21-passes-us-house", "legislative-stage:1"],
