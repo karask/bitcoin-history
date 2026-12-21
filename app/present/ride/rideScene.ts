@@ -1,12 +1,13 @@
 import * as THREE from "three";
-import { Sky } from "three/addons/objects/Sky.js";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import type { PresentationEvent } from "@/lib/event-schema";
 import { sampleTrack, type Track } from "@/lib/track";
 import { advanceRide, createRidePath, type RideTelemetry, type RideView, type V3 } from "@/lib/ride-path";
 import { createRideCameraMotion, exhibitTransitionSeconds, comfortableSeatDirection } from "@/lib/ride-camera";
 import { categoryColors } from "@/lib/palette";
 import { buildExhibit, type Exhibit } from "./exhibits";
+import { createAtmosphere, createAtmosphereUniforms } from "./atmosphere";
+import { createCart } from "./cart";
+import { createFinish } from "./finish";
 import { createLandscape } from "./landscape";
 import { createRailway } from "./railway";
 import { createInstanceCuller } from "./instance-culling";
@@ -24,6 +25,8 @@ export type RideScene = {
   dispose: () => void;
   frameTime: () => number;
   resetClock: () => void;
+  /** Whether the finishing pass (soft contact shade, bloom and grade) is running. */
+  finished: () => boolean;
   lowerQuality: () => boolean;
   telemetry: () => RideTelemetry;
   hasArrived: () => boolean;
@@ -35,60 +38,29 @@ export function createRideScene(canvas: HTMLCanvasElement, track: Track, events:
 }): RideScene {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: true });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = options.quality > 0.7;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xb8d5dc);
-  scene.fog = new THREE.FogExp2(0xc6d7cd, 0.00020);
   const camera = new THREE.PerspectiveCamera(65, 1, 0.15, 24000);
-  scene.add(new THREE.HemisphereLight(0xe0f0ee, 0x777456, 1.2));
-  // One shared reflection environment and a fixed light count for all exhibits.
-  // Metal, wood and paper retain their material character without adding lights
-  // for every resident miniature (and recompiling shaders at each station).
-  const pmrem = new THREE.PMREMGenerator(renderer), room = new RoomEnvironment();
-  const environment = pmrem.fromScene(room, 0.04);
-  scene.environment = environment.texture; scene.environmentIntensity = 0.35;
-  room.dispose(); pmrem.dispose();
-  const sun = new THREE.DirectionalLight(0xffe7ba, 2.2);
-  sun.castShadow = true; sun.shadow.mapSize.set(options.quality > 0.7 ? 2048 : 1024, options.quality > 0.7 ? 2048 : 1024);
-  Object.assign(sun.shadow.camera, { left: -105, right: 105, top: 95, bottom: -95, near: 10, far: 310 });
-  sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.04;
-  scene.add(sun, sun.target);
-  const exhibitFill = new THREE.DirectionalLight(0xffe0b0, 0.65);
-  const exhibitRim = new THREE.DirectionalLight(0xa7ccdf, 0.8);
-  scene.add(exhibitFill, exhibitFill.target, exhibitRim, exhibitRim.target);
-  const headlight = new THREE.PointLight(0xffd89e, 40, 110, 1.3); scene.add(headlight);
   const path = createRidePath(track, sampleTrack);
-  const sky = new Sky(); sky.scale.setScalar(22000); sky.position.x = path.length / 2;
-  sky.material.uniforms.turbidity.value = 2.2;
-  sky.material.uniforms.rayleigh.value = 1.2;
-  sky.material.uniforms.mieCoefficient.value = .003;
-  sky.material.uniforms.sunPosition.value.set(-180000, 135000, 140000);
-  scene.add(sky);
-  const landscape = createLandscape(path, track);
-  const railway = createRailway(path, landscape.layout);
+  const air = createAtmosphereUniforms(), atmosphere = createAtmosphere(renderer, scene, air), { mood, sun } = atmosphere;
+  const shadowReach = 112;
+  sun.castShadow = true; sun.shadow.mapSize.setScalar(options.quality > 0.7 ? 2048 : 1024);
+  Object.assign(sun.shadow.camera, { left: -shadowReach, right: shadowReach, top: shadowReach, bottom: -shadowReach, near: 10, far: 420 });
+  sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06;
+  // A fixed light count for all exhibits: two museum lamps move from stop to stop, so
+  // metal, wood and paper keep their character without recompiling shaders at stations.
+  const exhibitKey = new THREE.SpotLight(0xffdcae, 0, 120, 0.62, 0.9, 0), exhibitRim = new THREE.SpotLight(0xa9cbe8, 0, 120, 0.7, 0.9, 0);
+  scene.add(exhibitKey, exhibitKey.target, exhibitRim, exhibitRim.target);
+  const headlight = new THREE.PointLight(0xffd89e, 0, 110, 1.3); scene.add(headlight);
+  const landscape = createLandscape(path, track, air);
+  const railway = createRailway(path, landscape.layout, air);
   scene.add(landscape.group, railway.group);
   const instances = createInstanceCuller([...landscape.cullable, ...railway.cullable]);
   const cameraFrustum = new THREE.Frustum(), viewProjection = new THREE.Matrix4();
   const renderDemand = createRenderDemand();
   const v = (p: V3) => new THREE.Vector3(p.x, p.y, p.z);
-  const geometries = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>();
-  const material = (color: number, metalness = 0, roughness = 0.7, emissive = 0) => {
-    const m = new THREE.MeshStandardMaterial({ color, roughness, metalness, emissive: color, emissiveIntensity: emissive }); materials.add(m); return m;
-  };
-  const steel = material(0xe6e7dc, 0.7, 0.24);
-  const amber = material(0xcba15e, 0.5, 0.3, 0.12);
-  const mesh = (geometry: THREE.BufferGeometry, mat: THREE.Material, parent: THREE.Object3D = scene) => {
-    geometries.add(geometry); const object = new THREE.Mesh(geometry, mat); parent.add(object); return object;
-  };
-
-  // The front-seat nose and safety bar give the rider a fixed physical reference.
-  const cart = new THREE.Group(); camera.add(cart); scene.add(camera);
-  const cartBody = mesh(new THREE.BoxGeometry(2.9, 0.52, 1.5), material(0x14313a, 0.7, 0.28), cart); cartBody.position.set(0, -1.7, -2.1);
-  const bar = mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.5, 16), steel, cart); bar.rotation.z = Math.PI / 2; bar.position.set(0, -1.08, -1.7);
-  for (const side of [-1.15, 1.15]) { const arm = mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.7, 10), steel, cart); arm.position.set(side, -1.4, -1.7); }
-  const trim = mesh(new THREE.BoxGeometry(2.91, 0.06, 0.1), amber, cart); trim.position.set(0, -1.46, -1.32);
+  const cart = createCart(); camera.add(cart.group); scene.add(camera);
 
   const resident = new Map<number, Exhibit>();
   const exhibitTimes = new WeakMap<Exhibit, number>();
@@ -100,6 +72,7 @@ export function createRideScene(canvas: HTMLCanvasElement, track: Track, events:
     return { origin, rotation, side, forward };
   });
   const exhibitTransform = (index: number) => exhibitTransforms[index];
+  const stationDistances = track.stations.map(station => path.distanceAt(station.u));
   const ensureExhibits = (index: number) => {
     const wanted = new Set([index - 1, index, index + 1].filter(i => i >= 0 && i < events.length));
     for (const [i, exhibit] of resident) if (!wanted.has(i)) { scene.remove(exhibit.group); exhibit.dispose(); resident.delete(i); }
@@ -116,8 +89,11 @@ export function createRideScene(canvas: HTMLCanvasElement, track: Track, events:
   let arrived = true, playing = false, paused = false, speed = 1, comfort = options.comfort;
   let departureHold = 0, lastAcceleration = 0;
   let view: RideView = "exhibit", previousTime = 0, elapsed = 0, frameMean = 16, quality = options.quality;
-  let orbitYaw = -0.35, orbitPitch = 0.25, orbitRadius = 55, roll = 0, ready = false, residentIndex = -1, preparedIndex = -1;
+  let orbitYaw = -0.35, orbitPitch = 0.19, orbitRadius = 55, roll = 0, ready = false, residentIndex = -1, preparedIndex = -1;
+  // Only the full-quality tier pays for the finishing pass.
+  let finish = quality > 0.9 ? createFinish(renderer) : null;
   const desiredPosition = new THREE.Vector3(), desiredLook = new THREE.Vector3();
+  const shadowCentre = new THREE.Vector3(), shadowRight = new THREE.Vector3(), shadowUp = new THREE.Vector3();
   const aim = new THREE.Object3D(), cameraMotion = createRideCameraMotion(camera);
   const telemetry = (): RideTelemetry => {
     const p = sampleTrack(track, cameraU);
@@ -128,6 +104,7 @@ export function createRideScene(canvas: HTMLCanvasElement, track: Track, events:
     const bounds = canvas.getBoundingClientRect(); const width = Math.max(1, bounds.width), height = Math.max(1, bounds.height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality > 0.7 ? 1.5 : quality > 0.4 ? 0.8 : 0.6));
     renderer.setSize(width, height, false); camera.aspect = width / height; camera.updateProjectionMatrix();
+    finish?.setSize(canvas.width, canvas.height);
     renderDemand.invalidate();
   };
   resize();
@@ -153,24 +130,23 @@ export function createRideScene(canvas: HTMLCanvasElement, track: Track, events:
     const nearest = track.stations.reduce((best, station, i) => Math.abs(station.u - cameraU) < Math.abs(track.stations[best].u - cameraU) ? i : best, 0);
     if (nearest !== residentIndex) {
       residentIndex = nearest;
-      const origin = exhibitTransform(nearest).origin;
-      const transform = exhibitTransform(nearest);
-      exhibitFill.target.position.copy(origin).add(new THREE.Vector3(0, 8, 0));
-      exhibitRim.target.position.copy(exhibitFill.target.position);
-      exhibitFill.position.copy(new THREE.Vector3(0, 16, 28).applyQuaternion(transform.rotation)).add(origin);
-      exhibitRim.position.copy(new THREE.Vector3(20, 24, -12).applyQuaternion(transform.rotation)).add(origin);
+      const { origin, rotation } = exhibitTransform(nearest);
+      exhibitKey.target.position.copy(origin).add(new THREE.Vector3(0, 6, 0)); exhibitRim.target.position.copy(exhibitKey.target.position);
+      exhibitKey.position.copy(new THREE.Vector3(-12, 40, 44).applyQuaternion(rotation)).add(origin);
+      exhibitRim.position.copy(new THREE.Vector3(24, 34, -22).applyQuaternion(rotation)).add(origin);
     }
+    // The lamps fade out before they hand over to the next stop, so nothing blinks.
+    let closest = Infinity, second = Infinity;
+    for (const at of stationDistances) { const gap = Math.abs(at - distance); if (gap < closest) { second = closest; closest = gap; } else if (gap < second) second = gap; }
+    const presence = second === Infinity ? 1 : THREE.MathUtils.smoothstep((second - closest) / (second + closest || 1), 0, 0.4);
     for (const [i, exhibit] of resident) {
       exhibit.group.visible = Math.abs(path.distanceAt(track.stations[i].u) - distance) < 900;
       if (exhibit.group.visible && exhibitTimes.get(exhibit) !== elapsed) { exhibit.update(elapsed); exhibitTimes.set(exhibit, elapsed); }
     }
     const f = path.frame(cameraU), position = v(f.point), tangent = v(f.tangent), up = v(f.up);
     const activeView = view === "exhibit" && !arrived ? "seat" : view;
-    landscape.update(elapsed, cameraU, activeView === "overview", quality);
+    if (landscape.update(elapsed, cameraU, activeView === "overview", quality)) renderDemand.invalidate();
     railway.update(cameraU, activeView === "overview");
-    // The same sunlight direction follows the train, so moving shadows stay local.
-    sun.target.position.copy(arrived ? exhibitTransform(currentIndex).origin : position);
-    sun.position.copy(sun.target.position).add(new THREE.Vector3(-90, 140, 100));
     if (activeView === "overview") {
       const extent = Math.min(path.length, 1800);
       desiredPosition.set(position.x - extent * .3, position.y + extent * .85, position.z + extent * .55);
@@ -201,19 +177,28 @@ export function createRideScene(canvas: HTMLCanvasElement, track: Track, events:
     cameraMotion.update(desiredPosition, aim.quaternion, fov, activeView, dt, comfort);
     camera.updateProjectionMatrix();
     const showCart = activeView === "seat" && !cameraMotion.isTransitioning();
-    if (cart.visible !== showCart) renderDemand.invalidate();
-    cart.visible = showCart;
-    headlight.position.copy(position).addScaledVector(tangent, 12).addScaledVector(up, 6);
+    if (cart.group.visible !== showCart) renderDemand.invalidate();
+    cart.group.visible = showCart;
+    camera.updateMatrixWorld();
+    atmosphere.update(cameraU, elapsed, camera, Math.max(0, camera.position.y - position.y - 70));
+    exhibitKey.intensity = (0.55 + mood.lamps * 2.1) * presence; exhibitRim.intensity = (0.35 + mood.lamps * 0.9) * presence;
+    headlight.position.copy(position).addScaledVector(tangent, 12).addScaledVector(up, 6); headlight.intensity = 46 * mood.lamps; cart.update(mood.lamps);
+    // Sunlight follows the train so shadows stay local. Whole-texel steps across the light
+    // keep their edges from crawling while the train moves.
+    shadowCentre.copy(arrived ? exhibitTransform(currentIndex).origin : position); if (!arrived) shadowCentre.addScaledVector(tangent, 48);
+    shadowRight.set(0, 1, 0).cross(mood.direction).normalize(); shadowUp.copy(mood.direction).cross(shadowRight);
+    const texel = shadowReach * 2 / sun.shadow.mapSize.x, alongRight = shadowCentre.dot(shadowRight), alongUp = shadowCentre.dot(shadowUp);
+    shadowCentre.addScaledVector(shadowRight, Math.round(alongRight / texel) * texel - alongRight).addScaledVector(shadowUp, Math.round(alongUp / texel) * texel - alongUp);
+    sun.target.position.copy(shadowCentre); sun.position.copy(shadowCentre).addScaledVector(mood.direction, 215);
     if (!ready && arrived) options.onArrive();
     ready = true;
     if (!renderDemand.needsFrame(camera, elapsed)) return;
-    camera.updateMatrixWorld();
     cameraFrustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
     sun.shadow.updateMatrices(sun);
     // Preserve off-camera trees/supports that still cast a visible shadow.
     instances.update(cameraFrustum, renderer.shadowMap.enabled ? sun.shadow.getFrustum() : undefined);
-    renderer.render(scene, camera);
+    if (finish) finish.render(scene, camera, mood.direction, mood.night); else renderer.render(scene, camera);
   };
   return {
     draw, resize, telemetry, hasArrived: () => arrived, frameTime: () => frameMean,
@@ -227,7 +212,7 @@ export function createRideScene(canvas: HTMLCanvasElement, track: Track, events:
       departureHold = arrived && view === "exhibit" ? exhibitTransitionSeconds(comfort) + 0.1 : 0;
       if (arrived) velocity = 0;
       currentIndex = next; targetDistance = path.distanceAt(track.stations[next].u); arrived = false; paused = false;
-      orbitYaw = -0.35; orbitPitch = 0.25; orbitRadius = 55;
+      orbitYaw = -0.35; orbitPitch = 0.19; orbitRadius = 55;
       // Initial deep links position the train directly, subsequent navigation rides there.
       if (!ready || teleport) {
         distance = targetDistance; cameraU = track.stations[next].u;
@@ -241,14 +226,20 @@ export function createRideScene(canvas: HTMLCanvasElement, track: Track, events:
     setView: value => { if (view !== value) renderDemand.invalidate(); view = value; },
     orbit: (dx, dy) => { orbitYaw = THREE.MathUtils.clamp(orbitYaw - dx * 0.007, -1.3, 1.3); orbitPitch = THREE.MathUtils.clamp(orbitPitch + dy * 0.005, 0.03, 0.95); },
     zoom: delta => { orbitRadius = THREE.MathUtils.clamp(orbitRadius + delta * 0.04, 28, 95); },
-    lowerQuality: () => { if (quality <= 0.35) return false; quality = quality > 0.55 ? 0.55 : 0.35; renderer.shadowMap.enabled = false; resize(); return true; },
+    finished: () => finish !== null,
+    lowerQuality: () => {
+      if (quality <= 0.35) return false;
+      // First give up the finishing pass, then shadows and detail, then resolution.
+      quality = quality > 0.9 ? 0.8 : quality > 0.55 ? 0.55 : 0.35;
+      finish?.dispose(); finish = null; renderer.shadowMap.enabled = quality > 0.7; resize(); return true;
+    },
     dispose: () => {
       for (const exhibit of resident.values()) exhibit.dispose(); resident.clear();
       landscape.dispose(); railway.dispose();
       scene.traverse(object => { if (object instanceof THREE.InstancedMesh) object.dispose(); });
-      geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose());
+      cart.dispose(); exhibitKey.dispose(); exhibitRim.dispose();
       scene.clear(); renderer.dispose();
-      sky.geometry.dispose(); sky.material.dispose(); sun.shadow.map?.dispose(); environment.dispose();
+      finish?.dispose(); atmosphere.dispose();
     },
   };
 }

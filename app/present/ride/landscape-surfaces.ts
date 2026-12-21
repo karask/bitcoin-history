@@ -67,21 +67,61 @@ function waterTile() {
   return texture(pixels, size);
 }
 
+/** Writes the painted ground colour at a point and returns how bare (rock, sand, snow) it is, 0–1. */
+export type GroundShade = (x: number, y: number, z: number, nx: number, ny: number, nz: number, target: T.Color) => number;
+
 /** Shared material detail, with all terrain/depth coloring baked at construction.
  * Owns only its two textures; the landscape owns the supplied materials and
  * geometries. No additional meshes, lights, reflection passes or triangles.
  */
 export function createLandscapeSurfaces(layout: LandscapeLayout, groundMat: T.MeshStandardMaterial, waterMat: T.MeshStandardMaterial) {
   const palette = {
-    pasture: new T.Color(0x899747), forest: new T.Color(0x536c44), gorge: new T.Color(0x6b835d), alpine: new T.Color(0x729277),
-    autumn: new T.Color(0xab864e), coast: new T.Color(0x95a173), wetland: new T.Color(0x63895c),
+    pasture: new T.Color(0x86a63f), forest: new T.Color(0x5d8442), gorge: new T.Color(0x71944f), alpine: new T.Color(0x76a062),
+    autumn: new T.Color(0xb98a45), coast: new T.Color(0x9bb066), wetland: new T.Color(0x669a4f),
   };
-  const granite = new T.Color(0xb3ac98), darkStone = new T.Color(0x485569);
-  const straw = new T.Color(0xb8ab68), wetGrass = new T.Color(0x436b52), lichen = new T.Color(0x8a865e);
+  const granite = new T.Color(0xbdb09b), darkStone = new T.Color(0x5a5f70);
+  const straw = new T.Color(0xbdb361), wetGrass = new T.Color(0x48793f), lichen = new T.Color(0x7f8f58);
   const snow = new T.Color(0xf0f1e6), beach = new T.Color(0xdec494), shingle = new T.Color(0x9f987a);
-  const shallow = new T.Color(0x60b9ac), deep = new T.Color(0x205c75), waterline = new T.Color(0x45a39c);
+  const shallow = new T.Color(0x63c4b2), deep = new T.Color(0x125069), waterline = new T.Color(0x36a09b);
   const color = new T.Color(), other = new T.Color(), point = new T.Vector3();
+  const shade: GroundShade = (x, y, z, nx, ny, nz, target) => {
+    const r = layout.regionAt(x), next = layout.regions[Math.min(layout.regions.length - 1, r.index + 1)];
+    const route = layout.route(x), elevation = y - route.y;
+    const transition = smooth(r.x + layout.span * .18, r.x + layout.span * .5, x);
+    target.copy(palette[r.kind]).lerp(other.copy(palette[next.kind]), transition);
+    // Global-coordinate variation keeps adjoining chunk edges seamless.
+    const broad = noise(x * .005, z * .006);
+    const fold = noise(x * .014 + z * .006, z * .009 - x * .004);
+    const detail = noise(x * .034 + 12, z * .026);
+    const slope = 1 - Math.abs(ny);
+    // Moisture follows shallow swales. The dry patches stretch along the contours.
+    const lowland = 1 - smooth(40, 135, elevation);
+    const moisture = .65 * broad + .35 * fold;
+    target.lerp(wetGrass, (1 - smooth(.28, .58, moisture)) * .73 * lowland);
+    target.lerp(straw, smooth(.48, .76, moisture + (detail - .5) * .13) * .61 * lowland);
+    // Downslope grain, shaded clefts, and warm granite faces read at mountain scale.
+    const upward = elevation + (broad - .5) * 100;
+    let bare = Math.max(smooth(.17, .48, slope), smooth(120, 330, upward));
+    const seam = Math.abs(Math.sin(y * .031 + x * .012 - z * .009 + fold * 2.7));
+    const aspect = clamp(.48 - nx * .42 + nz * .36);
+    other.copy(darkStone).lerp(granite, clamp(aspect * .72 + smooth(.20, .82, seam) * .31 + (fold - .5) * .32));
+    other.lerp(lichen, (1 - smooth(.14, .36, slope)) * (1 - smooth(250, 390, elevation)) * .37);
+    target.lerp(other, bare);
+    if (r.kind === "coast") {
+      const beachHeight = y - layout.water(r).y;
+      const sand = (1 - smooth(3, 19, Math.abs(beachHeight))) * (1 - smooth(.12, .38, slope));
+      other.copy(shingle).lerp(beach, smooth(-2, 7, beachHeight) * .74 + fold * .25);
+      target.lerp(other, sand); bare = Math.max(bare, sand);
+    }
+    if (r.kind === "alpine") {
+      const snowLine = 320 + (broad - .5) * 105 + nx * 42;
+      target.lerp(snow, smooth(snowLine, snowLine + 80, elevation) * (1 - smooth(.16, .53, slope)));
+    }
+    target.multiplyScalar(.92 + detail * .16);
+    return bare;
+  };
   const terrain = terrainTiles(), waterNormal = waterTile();
+  terrain.anisotropy = 8; waterNormal.anisotropy = 4;
   groundMat.map = terrain;
   groundMat.bumpMap = null;
   groundMat.normalMap = terrain; groundMat.normalScale.set(.48, .48);
@@ -91,31 +131,53 @@ export function createLandscapeSurfaces(layout: LandscapeLayout, groundMat: T.Me
     // brightness while RGB supplies the tangent-space normal.
     shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", `
       vec4 landscapeSurface = texture2D(map, vMapUv);
+      // The same tile again, far larger, breaks up repetition; on cliffs it runs down the face.
+      vec4 landscapeBroad = texture2D(map, vMapUv * .117 + .31);
+      vec3 landscapePoint = cameraPosition - transpose(mat3(viewMatrix)) * vViewPosition;
+      float landscapeSteep = smoothstep(.88, .66, dot(normalize(vNormal), viewMatrix[1].xyz));
+      vec4 landscapeCliff = texture2D(map, vec2(landscapePoint.y * .0085 + landscapeBroad.a * .06, dot(landscapePoint.xz, vec2(.0058, .0047))));
+      landscapeSurface = mix(landscapeSurface, landscapeCliff, landscapeSteep * .6);
+      // Fine blades and grit fade to their average before they could turn into stripes.
+      float landscapeFine = 1.0 / (1.0 + dot(vViewPosition, vViewPosition) * 3.4e-5);
+      landscapeSurface.a = mix(.665, landscapeSurface.a, .3 + landscapeFine * .7);
+      // Uneven beds of rock: broad, tilted, and faded before they could shimmer in the distance.
+      float landscapeBed = landscapePoint.y * .047 + dot(landscapePoint.xz, vec2(.006, -.004)) + landscapeCliff.a * 3.2;
+      float landscapeStrata = smoothstep(-.35, .75, sin(landscapeBed) + .45 * sin(landscapeBed * 2.7 + 1.3));
+      float landscapeNear = 1.0 / (1.0 + dot(vViewPosition, vViewPosition) * 2.4e-6);
+      diffuseColor.rgb *= mix(1.0, mix(.96, .78 + landscapeStrata * .36, .35 + landscapeNear * .65), landscapeSteep) * (.66 + landscapeBroad.a * .52);
       diffuseColor.rgb *= landscapeSurface.a * vec3(0.98749, 1.01371, 0.90302);
     `).replace("#include <normal_fragment_maps>", `
       vec3 mapN = landscapeSurface.rgb * 2.0 - 1.0;
       mapN.xy *= normalScale;
+      mapN.xy = mapN.xy * max(landscapeFine, landscapeSteep * .55) + (landscapeBroad.xy * 2.0 - 1.0) * (.22 + landscapeSteep * .75);
       normal = normalize(tbn * mapN);
     `);
   };
-  groundMat.customProgramCacheKey = () => "landscape-packed-terrain-v1";
+  groundMat.customProgramCacheKey = () => "landscape-packed-terrain-v4";
   waterMat.color.set(0xffffff); waterMat.vertexColors = true;
   waterMat.normalMap = waterNormal; waterMat.normalScale.set(.59, .57);
-  waterMat.roughness = .31; waterMat.metalness = .14; waterMat.opacity = .94;
+  waterMat.roughness = .13; waterMat.metalness = .1; waterMat.opacity = .95; waterMat.envMapIntensity = .8;
   waterMat.onBeforeCompile = shader => {
-    // A quiet sky tint at grazing angles; no reflection render target or pass.
-    shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", `
+    // A second, finer set of ripples crosses the first, so the surface never looks tiled.
+    // The sky's own light and colour come from the shared reflection environment.
+    shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_maps>", `
+      vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
+      vec3 landscapeRipple = texture2D(normalMap, vec2(vNormalMapUv.y, -vNormalMapUv.x) * 2.37 + .21).xyz * 2.0 - 1.0;
+      float landscapeCalm = 1.0 / (1.0 + dot(vViewPosition, vViewPosition) * 5e-6);
+      mapN.xy = (mapN.xy + landscapeRipple.xy * .7) * normalScale * (.16 + .84 * landscapeCalm);
+      normal = normalize(tbn * mapN);
+    `).replace("#include <opaque_fragment>", `
       float landscapeFacing = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
-      float landscapeFresnel = landscapeFacing * landscapeFacing * landscapeFacing;
-      outgoingLight = mix(outgoingLight, vec3(0.08, 0.30, 0.40), landscapeFresnel * 0.16);
+      diffuseColor.a = mix(diffuseColor.a, 1.0, landscapeFacing * landscapeFacing);
       #include <opaque_fragment>
     `);
   };
-  waterMat.customProgramCacheKey = () => "landscape-water-fresnel-v1";
+  waterMat.customProgramCacheKey = () => "landscape-water-v2";
   groundMat.needsUpdate = true; waterMat.needsUpdate = true;
   const bakedGround = new WeakSet<T.BufferGeometry>(), bakedWater = new WeakSet<T.BufferGeometry>();
   let lastTime = Number.NaN, disposed = false;
   return {
+    shade,
     apply(group: T.Group) {
       if (disposed) return;
       group.updateWorldMatrix(true, true);
@@ -129,39 +191,7 @@ export function createLandscapeSurfaces(layout: LandscapeLayout, groundMat: T.Me
           const colors = new Float32Array(positions.count * 3);
           for (let i = 0; i < positions.count; i++) {
             const x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
-            const r = layout.regionAt(x), next = layout.regions[Math.min(layout.regions.length - 1, r.index + 1)];
-            const route = layout.route(x), elevation = y - route.y;
-            const transition = smooth(r.x + layout.span * .18, r.x + layout.span * .5, x);
-            color.copy(palette[r.kind]).lerp(other.copy(palette[next.kind]), transition);
-            // Global-coordinate variation keeps adjoining chunk edges seamless.
-            const broad = noise(x * .005, z * .006);
-            const fold = noise(x * .014 + z * .006, z * .009 - x * .004);
-            const detail = noise(x * .034 + 12, z * .026);
-            const slope = 1 - Math.abs(normals.getY(i));
-            // Moisture follows shallow swales. The dry patches stretch along the contours.
-            const lowland = 1 - smooth(40, 135, elevation);
-            const moisture = .65 * broad + .35 * fold;
-            color.lerp(wetGrass, (1 - smooth(.28, .58, moisture)) * .73 * lowland);
-            color.lerp(straw, smooth(.48, .76, moisture + (detail - .5) * .13) * .61 * lowland);
-            // Downslope grain, shaded clefts, and warm granite faces read at mountain scale.
-            const upward = elevation + (broad - .5) * 100;
-            const bare = Math.max(smooth(.17, .48, slope), smooth(100, 290, upward));
-            const seam = Math.abs(Math.sin(y * .031 + x * .012 - z * .009 + fold * 2.7));
-            const aspect = clamp(.48 - normals.getX(i) * .42 + normals.getZ(i) * .36);
-            other.copy(darkStone).lerp(granite, clamp(aspect * .72 + smooth(.20, .82, seam) * .31 + (fold - .5) * .32));
-            other.lerp(lichen, (1 - smooth(.14, .36, slope)) * (1 - smooth(250, 390, elevation)) * .37);
-            color.lerp(other, bare);
-            if (r.kind === "coast") {
-              const beachHeight = y - layout.water(r).y;
-              const sand = (1 - smooth(3, 19, Math.abs(beachHeight))) * (1 - smooth(.12, .38, slope));
-              other.copy(shingle).lerp(beach, smooth(-2, 7, beachHeight) * .74 + fold * .25);
-              color.lerp(other, sand);
-            }
-            if (r.kind === "alpine") {
-              const snowLine = 320 + (broad - .5) * 105 + normals.getX(i) * 42;
-              color.lerp(snow, smooth(snowLine, snowLine + 80, elevation) * (1 - smooth(.16, .53, slope)));
-            }
-            color.multiplyScalar(.92 + detail * .16);
+            shade(x, y, z, normals.getX(i), normals.getY(i), normals.getZ(i), color);
             colors[i * 3] = color.r; colors[i * 3 + 1] = color.g; colors[i * 3 + 2] = color.b;
           }
           geo.setAttribute("color", new T.BufferAttribute(colors, 3));

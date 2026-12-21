@@ -483,30 +483,36 @@ export function marketScene(k: ExhibitKit) {
   return marketSculptureScene(k);
 }
 
-/** Highs, first quotes and index listings: the directional sculpture. */
+/** Highs, first quotes and index listings: a rising sculpture with a coin at its summit. */
 function marketSculptureScene(k: ExhibitKit) {
   const { motif, state } = k.design, { m } = k;
   k.floor("gallery");
-  const down = ["low", "crash", "liquidation"].includes(state);
-  const heights = down ? [12, 11, 12.5, 8, 6, 6.5, 3] : motif === "rate" ? [4, 4.5, 5, 5.5, 6, 6.5, 7] : [2, 3.5, 3, 6, 5, 9, 13];
+  // A two-step dais keeps the whole sculpture in view above its caption.
+  k.box(0, .62, -3.4, 31, .7, 9.4, m.stone, .12); k.box(0, 1.2, -3.6, 29.4, .6, 7.4, m.cream, .12); k.box(0, .98, .2, 30.4, .1, 2.1, m.brass, 0);
+  const heights = motif === "rate" ? [3, 3.6, 4.2, 4.8, 5.5, 6.2, 7] : [1.6, 2.9, 2.4, 4.9, 4.2, 7.4, 10.4], base = 1.5;
   const points: [number, number, number][] = [];
-  for (let i = 0; i < heights.length; i++) {
-    const x = -12 + i * 4, h = heights[i];
-    k.box(x, h / 2 + .6, -3, 2.2, h, 3, down ? m.red : i === 6 ? m.brass : m.steel);
-    k.box(x, .55, -3, 2.8, .3, 4, m.ink);
-    points.push([x, h + 1, -.9]);
-  }
-  k.tube(points, .13, down ? m.red : m.brass);
-  k.desk(-1, 6, 25, 3.6);
-  k.label("DIRECTIONAL SCULPTURE · NOT A PRICE SERIES", -1, 3.8, 10.05, 24, 1, { size: 42 });
-  if (motif === "leverage") {
-    for (let i = 0; i < 6; i++) k.box(-8 + i * 3, 5.5, 6, 1.3, 4, .6, m.cream).rotation.z = -.1 - i * .15;
-    k.mark("liquidation-dominoes");
+  heights.forEach((h, i) => {
+    const x = -12 + i * 4, last = i === heights.length - 1, face = last ? m.brass : i > 3 ? m.wall : m.panel;
+    k.box(x, base + .16, -3.6, 3.3, .32, 4, m.ink, 0);
+    k.box(x, base + h / 2, -3.6, 2.7, h, 3.2, face, .14);
+    // Brass fluting down the front, and a lit reveal under each capital.
+    for (const dx of [-.8, 0, .8]) k.box(x + dx, base + h / 2 + .1, -1.98, .1, Math.max(.4, h - 1), .08, last ? m.cream : m.brass, 0);
+    k.box(x, base + h + .03, -3.6, 2.74, .1, 3.24, m.bulb, 0); k.box(x, base + h + .22, -3.6, 3.1, .3, 3.6, m.brass, .06);
+    points.push([x, base + h + 1.1, -1.7]);
+  });
+  const tip = points.at(-1)!;
+  if (motif !== "leverage") {
+    k.tube(points.slice(0, -1).concat([[tip[0] - 1.9, tip[1] - 1.7, tip[2]]]), .17, m.bulb);
+    const head = k.mesh(new T.ConeGeometry(.5, 1.3, 20), m.bulb, tip[0] - 1.55, tip[1] - 1.05, tip[2]); head.rotation.z = -.5;
+    const coin = k.coin(12, base + heights[6] + 2.05, -3.4, 1.65, motif === "index" ? "INDEX" : "BTC"); coin.rotation.y = -.3;
+    k.framed(`${words(motif)}  ·  ${state === "listed" ? "INDEX INCLUSION" : "MARKET MILESTONE"}`, 0, 3.05, 8.6, 18, 2.2);
   } else {
-    k.framed(`${words(motif)}\n${down ? "DRAWDOWN / MARKET LOW" : state === "listed" ? "INDEX INCLUSION" : "MARKET MILESTONE"}`, 0, 7, 4, 16, 4);
-    k.coin(11, 7, 6, 1.7, motif === "index" ? "INDEX" : "BTC");
+    k.tube(points, .17, m.bulb);
+    for (let i = 0; i < 6; i++) k.box(-8 + i * 3, 2.4, 6, 1.3, 4, .6, m.cream).rotation.z = -.1 - i * .15;
+    k.mark("liquidation-dominoes");
   }
-  k.mark(down ? "descending-market-sculpture" : "ascending-market-sculpture");
+  k.label("DIRECTIONAL SCULPTURE · NOT A PRICE SERIES", 0, 1.05, 8.9, 18.4, .95, { size: 40 });
+  k.mark("ascending-market-sculpture");
 }
 
 export function exchangeScene(k: ExhibitKit) {

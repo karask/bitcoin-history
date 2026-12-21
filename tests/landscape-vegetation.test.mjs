@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createLeafAtlas } from "../app/present/ride/foliage.ts";
 import { makeTree, makeUnderstory } from "../app/present/ride/landscape-models.ts";
 
 // The approved tree prototypes set the triangle ceilings for each shared model.
@@ -10,9 +11,9 @@ const treeBudgets = {
 };
 const understoryBudgets = { grass: 520, flowers: 624, reeds: 504, rock: 180, hay: 384, fern: 2548 };
 
-function verifyGeometry(geometry, budget, label) {
+function verifyGeometry(geometry, budget, label, attributes = ["color", "normal", "position"]) {
   assert.equal(geometry.index, null, `${label}: compatible with the merged instance geometry`);
-  assert.deepEqual(Object.keys(geometry.attributes).sort(), ["color", "normal", "position"]);
+  assert.deepEqual(Object.keys(geometry.attributes).sort(), attributes);
   const vertices = geometry.getAttribute("position").count;
   assert.equal(vertices % 3, 0);
   assert.ok(vertices / 3 <= budget, `${label}: ${vertices / 3} triangles exceeds ${budget}`);
@@ -25,7 +26,7 @@ function verifyGeometry(geometry, budget, label) {
 }
 
 function sameGeometry(a, b, label) {
-  for (const key of ["position", "normal", "color"]) {
+  for (const key of Object.keys(a.attributes)) {
     assert.deepEqual(a.getAttribute(key).array, b.getAttribute(key).array, `${label}: deterministic ${key}`);
   }
 }
@@ -37,7 +38,9 @@ test("all vegetation prototypes are deterministic, finite and within their previ
       const label = `${kind}/${seed}/${distant ? "far" : "near"}`;
       const a = makeTree(kind, seed, distant), b = makeTree(kind, seed, distant);
       try {
-        verifyGeometry(a, budgets[distant ? 1 : 0], label);
+        // Trees also carry coordinates into the shared leaf atlas.
+        verifyGeometry(a, budgets[distant ? 1 : 0], label, ["color", "normal", "position", "uv"]);
+        for (const n of a.getAttribute("uv").array) assert.ok(n >= 0 && n <= 1, `${label}: stays inside the leaf atlas`);
         sameGeometry(a, b, label);
       } finally { a.dispose(); b.dispose(); }
     }
@@ -66,4 +69,19 @@ test("ground plants retain deterministic geometry with substantial grass and fer
       if (kind === "fern") assert.ok(a.getAttribute("position").count / 3 < budget * .25);
     } finally { a.dispose(); b.dispose(); }
   }
+});
+
+test("leaves stay as full in the distance as they are up close", () => {
+  // Averaging a cut-out texture thins it, so distant crowns would dissolve into twigs.
+  const atlas = createLeafAtlas();
+  try {
+    const coverage = ({ data }) => {
+      let solid = 0;
+      for (let i = 3; i < data.length; i += 4) if (data[i] > 127) solid++;
+      return solid / (data.length / 4);
+    };
+    const [full, ...smaller] = atlas.mipmaps.filter(level => level.width >= 32).map(coverage);
+    assert.ok(full > .2 && full < .95);
+    for (const level of smaller) assert.ok(Math.abs(level - full) < .08, `a smaller level covers ${level.toFixed(2)}, not ${full.toFixed(2)}`);
+  } finally { atlas.dispose(); }
 });

@@ -24,7 +24,9 @@ type RideModeProps = {
   onMotion?: (speed: number, grade: number) => void;
 };
 
-/** Below this sustained frame time (ms) the ride drops quality, then gives up. */
+/** Above this sustained frame time (ms) full quality gives up its finishing pass, which costs the most and is missed the least. */
+const UNEVEN_FRAME_MS = 24;
+/** Above this sustained frame time (ms) the ride drops quality again, then gives up. */
 const SLOW_FRAME_MS = 42;
 const HOPELESS_FRAME_MS = 250;
 
@@ -95,7 +97,8 @@ export default function RideMode({
 
       // Watchdog: a ride that cannot hold a usable frame rate is worse than the rail.
       const mean = scene.frameTime();
-      if (mean > SLOW_FRAME_MS) {
+      const limit = scene.finished() ? UNEVEN_FRAME_MS : SLOW_FRAME_MS;
+      if (mean > limit) {
         if (!slowSince) slowSince = time;
         else if (time - slowSince > 4000) {
           if (scene.lowerQuality()) slowSince = time;
@@ -104,7 +107,7 @@ export default function RideMode({
             return;
           }
         }
-      } else if (mean < SLOW_FRAME_MS) {
+      } else {
         slowSince = 0;
       }
 

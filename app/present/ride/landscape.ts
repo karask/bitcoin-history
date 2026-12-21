@@ -1,14 +1,17 @@
 import * as T from "three";
+import { applyAtmosphere, createAtmosphereUniforms } from "./atmosphere.ts";
 import type { Track } from "../../../lib/track";
-import { createLandscapeLayout, landscapeRandom, stationGroves, type LandscapePath, type LandscapeRegion } from "./landscape-layout.ts";
+import { createLandscapeLayout, landscapeRandom, stationGroves, woodland, type LandscapePath, type LandscapeRegion } from "./landscape-layout.ts";
 import { ModelBuilder, makeAnimal, makeBoat, makeHeron, makeHouse, makeShepherd, makeTree, makeUnderstory } from "./landscape-models.ts";
 import { freezeStaticTransforms, type StaticInstanceBatch } from "./instance-culling.ts";
+import { applyLeafShading, createLeafAtlas } from "./foliage.ts";
+import { createMeadow } from "./meadow.ts";
 import { createLandscapeSurfaces } from "./landscape-surfaces.ts";
 
 type Placement = { x: number; y: number; z: number; scale: number; yaw: number; tint: number };
 type Chunk = { x: number; group: T.Group; detail: T.Group; placements: Map<string, Placement[]> };
 
-export function createLandscape(path: LandscapePath, track: Track) {
+export function createLandscape(path: LandscapePath, track: Track, air = createAtmosphereUniforms()) {
   const layout = createLandscapeLayout(path, track), group = new T.Group(); group.name = "living-landscape";
   const geometry = new Set<T.BufferGeometry>(), materials = new Set<T.Material>();
   const own = <G extends T.BufferGeometry>(g: G) => { geometry.add(g); return g; };
@@ -22,9 +25,11 @@ export function createLandscape(path: LandscapePath, track: Track) {
       #ifdef USE_INSTANCING
       float sway = sin(landscapeTime * .6 + instanceMatrix[3].x * .013) * .16;
       transformed.x += sway * smoothstep(4., 22., position.y);
+      transformed.xz += sin(landscapeTime * vec2(1.3, 1.1) + position.yx * 1.7 + instanceMatrix[3].z * .05) * .055 * smoothstep(3., 9., position.y);
       #endif`);
   };
-  treeMat.customProgramCacheKey = () => "landscape-breeze-v1";
+  treeMat.customProgramCacheKey = () => "landscape-breeze-v2";
+  const leafAtlas = createLeafAtlas(); applyLeafShading(treeMat, leafAtlas);
   const groundMat = material({ vertexColors: true, roughness: 1 });
   const waterMat = material({ color: 0x4c9c9c, roughness: .24, metalness: .3, transparent: true, opacity: .86, depthWrite: false, side: T.DoubleSide });
   const surfaces = createLandscapeSurfaces(layout, groundMat, waterMat);
@@ -103,10 +108,13 @@ export function createLandscape(path: LandscapePath, track: Track) {
   for (let c = 0; c < chunkCount; c++) {
     const random = landscapeRandom(211 + c * 1019), region = layout.regionAt(chunks[c].x);
     const dense = region.kind === "forest" ? 1.6 : region.kind === "coast" ? .55 : 1;
-    for (let i = 0; i < 125 * dense; i++) {
-      const x = (c + random()) * chunkSize; if (x > path.length) continue;
+    for (let i = 0; i < 300 * dense; i++) {
+      const x = (c + random()) * chunkSize + (c === chunkCount - 1 ? random() * 260 : 0);
       const side = (random() > .53 ? 1 : -1), offset = side * (23 + Math.pow(random(), 1.6) * 800), z = layout.route(x).z + offset;
       if (!layout.dry(x, z) || layout.nearStation(x, z, 17)) continue;
+      // Trees gather into woods on the hillsides and thin out toward the open valley floor.
+      const away = Math.abs(offset), woods = woodland(x, z);
+      if (woods < (away < 120 ? .5 : .43) + random() * .12) continue;
       const r = layout.regionAt(x), kind = r.kind === "alpine" || r.kind === "gorge" ? "pine" : r.kind === "autumn" ? (random() > .2 ? "autumn" : "orchard") : r.kind === "wetland" ? "willow" : r.kind === "coast" ? "pine" : random() > .65 ? "birch" : "oak";
       const clearing = ["pasture", "autumn", "coast"].includes(r.kind) ? Math.abs(x - r.x) < 190 && offset < -18 && offset > -235 : r.kind === "forest" && Math.abs(x - r.x) < 75 && offset < -30 && offset > -115;
       if (clearing) continue;
@@ -316,9 +324,13 @@ export function createLandscape(path: LandscapePath, track: Track) {
     transforms.forEach((m, i) => shadows.setMatrixAt(i, m)); shadows.instanceMatrix.needsUpdate = true; shadows.computeBoundingSphere(); chunk.detail.add(shadows); cullable.push({ mesh: shadows });
   }
   for (const chunk of chunks) chunk.placements.clear();
+  const grassMat = material({ vertexColors: true, roughness: .95, side: T.DoubleSide }), flowerMat = grassMat.clone(); materials.add(flowerMat);
+  const meadow = createMeadow(layout, surfaces.shade, { grass: grassMat, flowers: flowerMat }, path.length);
+  for (const m of [sculptureMat, treeMat, groundMat, waterMat, foamMat, grassMat, flowerMat]) applyAtmosphere(m, air, m === sculptureMat);
   // Bake surface detail once, without changing the heightfield or adding meshes.
   surfaces.apply(group);
   freezeStaticTransforms(group, animated);
+  group.add(meadow.group);
   let disposed = false;
   return {
     group, layout, cullable,
@@ -326,10 +338,11 @@ export function createLandscape(path: LandscapePath, track: Track) {
       const x = u * path.length, range = overview ? 6200 : quality > .4 ? 2900 : 2100;
       breeze.value = time;
       surfaces.update(time);
+      const planting = meadow.update(x, time, !overview, quality);
       for (const chunk of chunks) { chunk.group.visible = Math.abs(chunk.x - x) < range; chunk.detail.visible = quality > .4 && Math.abs(chunk.x - x) < 750; }
       for (const trees of treeBatches) {
         const distance = Math.abs(trees.x - x);
-        trees.mesh.geometry = distance < (quality > .7 ? 800 : 460) && !overview ? trees.near : trees.far;
+        trees.mesh.geometry = distance < (quality > .7 ? 520 : 300) && !overview ? trees.near : trees.far;
         trees.mesh.castShadow = distance < 460 && quality > .7;
       }
       for (const animation of animations) if (Math.abs(animation.x - x) < range && animation.lastTime !== time) { animation.update(time); animation.lastTime = time; }
@@ -340,11 +353,12 @@ export function createLandscape(path: LandscapePath, track: Track) {
           dummy.scale.setScalar(p.scale); dummy.updateMatrix(); boats.mesh.setMatrixAt(i, dummy.matrix);
         }); boats.mesh.instanceMatrix.needsUpdate = true; boats.lastTime = time;
       }
+      return planting;
     },
     dispose() {
-      if (disposed) return; disposed = true;
+      if (disposed) return; disposed = true; meadow.dispose();
       group.traverse(o => { if (o instanceof T.InstancedMesh) o.dispose(); });
-      geometry.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); surfaces.dispose(); shadowTexture.dispose(); group.clear();
+      geometry.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); surfaces.dispose(); shadowTexture.dispose(); leafAtlas.dispose(); group.clear();
     },
   };
 }

@@ -204,9 +204,9 @@ test("plinth captions are in front of the plinth and clear of the terrace steps"
 });
 
 test("a document board on the desk does not cover the wall sign from the stop's camera", () => {
-  // The ride's exhibit camera (rideScene): yaw -0.35, pitch 0.25, radius 55 around a focus
+  // The ride's exhibit camera (rideScene): yaw -0.35, pitch 0.19, radius 55 around a focus
   // 10 above the floor; 1.45x farther on portrait screens. Exhibit-local coordinates.
-  const cameras = [55, 55 * 1.45].map(r => new T.Vector3(Math.sin(-.35) * r * Math.cos(.25), 10 + Math.sin(.25) * r, Math.cos(-.35) * r * Math.cos(.25)));
+  const cameras = [55, 55 * 1.45].map(r => new T.Vector3(Math.sin(-.35) * r * Math.cos(.19), 10 + Math.sin(.19) * r, Math.cos(-.35) * r * Math.cos(.19)));
   const restore = installCanvasStub();
   try {
     for (const slug of ["us-spot-bitcoin-etps-start-trading", "grayscale-bitcoin-trust-launched", "cme-bitcoin-futures-launch", "bakkt-bitcoin-futures-launch", "cme-bitcoin-options-launch"]) {

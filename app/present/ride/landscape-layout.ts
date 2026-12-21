@@ -10,6 +10,30 @@ const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 export const smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 export function landscapeRandom(seed: number) { return () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; }; }
 
+const cellHash = (x: number, z: number) => {
+  let n = Math.imul(x, 374761393) + Math.imul(z, 668265263);
+  n = Math.imul(n ^ n >>> 13, 1274126177);
+  return ((n ^ n >>> 16) >>> 0) / 4294967295;
+};
+const valueNoise = (x: number, z: number) => {
+  const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz, u = fx * fx * fx * (fx * (fx * 6 - 15) + 10), v = fz * fz * fz * (fz * (fz * 6 - 15) + 10);
+  const a = cellHash(ix, iz), b = cellHash(ix + 1, iz), c = cellHash(ix, iz + 1), d = cellHash(ix + 1, iz + 1);
+  return (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v;
+};
+/** Sharp crests with branching spurs, 0–1: each finer fold follows the crest of the last. */
+const mountainRidges = (x: number, z: number) => {
+  let sum = 0, amplitude = .58, frequency = 1 / 640, crest = 1;
+  for (let octave = 0; octave < 3; octave++) {
+    const fold = 1 - Math.abs(valueNoise(x * frequency + octave * 17.3 + z * frequency * .31, z * frequency - octave * 9.1) * 2 - 1);
+    const sharp = fold * fold; sum += sharp * amplitude * crest; crest = .35 + sharp * .65;
+    amplitude *= .42; frequency *= 2.3;
+  }
+  return sum;
+};
+
+/** Woods and clearings, 0–1, shared by all scattered planting. */
+export const woodland = (x: number, z: number) => valueNoise(x / 170 + 40, z / 150 - 7) * .68 + valueNoise(x / 61 - 13, z / 58 + 5) * .32;
+
 /** A shared height field: scenery, footings, water and the visible land use it. */
 export function createLandscapeLayout(path: LandscapePath, track: Track) {
   const regionCount = Math.max(7, Math.round(path.length / 10500) * 7);
@@ -58,10 +82,9 @@ export function createLandscapeLayout(path: LandscapePath, track: Track) {
   const height = (x: number, z: number) => {
     const p = route(x), side = z - p.z, away = Math.abs(side), r = regionAt(x);
     const lowHills = Math.sin(x * .008 + z * .011) * 9 + Math.sin(x * .019 - z * .007) * 5;
-    const ridges = Math.pow(Math.abs(Math.sin(x * .0028 + z * .0037) + Math.sin(x * .005 - z * .0018) * .36), 1.8);
-    const crags = Math.abs(Math.sin(x * .014 + z * .019)) * 37 + Math.sin(x * .038 - z * .022) * 13 + Math.sin(x * .071 + z * .064) * 5;
     let y = p.y - 10 + smooth(12, 110, away) * lowHills;
-    y += smooth(210, 1000, away) * (ridges * 280 + crags + 55);
+    const rise = smooth(170, 980, away);
+    if (rise > 0) y += rise * (mountainRidges(x, z) * (430 + 190 * smooth(1000, 2200, away)) + 34);
     // Flat bodies of water, carved into the land; no price-following uphill water.
     for (const k of [r.index - 1, r.index, r.index + 1]) {
       const feature = regions[k]; if (!feature) continue;
