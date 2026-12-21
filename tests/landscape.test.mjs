@@ -107,6 +107,30 @@ test("every stop has trees in the view its exhibit camera frames", () => {
   }
 });
 
+test("no tree stands between a visitor and the exhibit", () => {
+  // The visitor's place is rideScene's exhibit camera: yaw -0.35, pitch 0.19, 55 away, or 80 on a phone.
+  for (const selection of [events.filter(e => e.significance === "landmark"), events.filter(e => e.categories.includes("finance"))]) {
+    const { track, path } = make(selection), world = createLandscape(path, track), place = new T.Matrix4(), trees = [];
+    world.group.traverse(mesh => {
+      if (!mesh.isInstancedMesh || !mesh.geometry.getAttribute("uv")) return; // Only trees use the leaf atlas.
+      mesh.geometry.computeBoundingBox();
+      const { min, max } = mesh.geometry.boundingBox, crown = Math.max(max.x, max.z, -min.x, -min.z);
+      for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, place); trees.push({ x: place.elements[12], z: place.elements[14], r: crown * place.getMaxScaleOnAxis() }); }
+    });
+    assert.ok(trees.length > 500);
+    for (const plot of world.layout.plots) for (const radius of [55, 80]) for (const target of [-15, 0, 15]) {
+      const reach = radius * Math.cos(.19), s = Math.sin(-.35) * reach, f = -Math.cos(.35) * reach;
+      const from = [plot.x + plot.sideX * s + plot.forwardX * f, plot.z + plot.sideZ * s + plot.forwardZ * f];
+      const to = [plot.x + plot.sideX * target, plot.z + plot.sideZ * target], dx = to[0] - from[0], dz = to[1] - from[1];
+      for (const tree of trees) {
+        const t = Math.max(0, Math.min(1, ((tree.x - from[0]) * dx + (tree.z - from[1]) * dz) / (dx * dx + dz * dz)));
+        assert.ok(Math.hypot(tree.x - from[0] - dx * t, tree.z - from[1] - dz * t) > tree.r * .8, "a crown hides the exhibit");
+      }
+    }
+    world.dispose();
+  }
+});
+
 test("the sea never sits above the rail beside it", () => {
   // A coast on a rising stretch of price used its centre's height, so its lower end and
   // the previous region looked up at a sheet of water overhead.

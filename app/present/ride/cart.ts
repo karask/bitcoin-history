@@ -55,7 +55,7 @@ export function createCart() {
   for (let i = 10; i >= 0; i--) rim.push(hood(i / 10, 1));
   add(new T.TubeGeometry(new T.CatmullRomCurve3(rim), 90, .042, 8, false), brass);
 
-  const texture = medallionTexture(), face = own(new T.MeshStandardMaterial({ map: texture, color: 0x9c948c, roughness: .4, metalness: .3, envMapIntensity: .6 }));
+  const texture = medallionTexture(), face = own(new T.MeshStandardMaterial({ map: texture, emissiveMap: texture, emissive: 0xffc27a, emissiveIntensity: 0, color: 0x9c948c, roughness: .4, metalness: .3, envMapIntensity: .6 }));
   const seat = hood(.7, 0), ahead = hood(.76, 0), slope = Math.atan2(seat.y - ahead.y, seat.z - ahead.z);
   const badge = new T.Group(); badge.position.copy(seat).add(new T.Vector3(0, .13, 0)); badge.rotation.x = slope + .62; group.add(badge);
   const disc = new T.CylinderGeometry(.27, .29, .07, 40), top = new T.CircleGeometry(.255, 40); geometries.push(disc, top);
@@ -74,7 +74,7 @@ export function createCart() {
   }
   return {
     group,
-    update(lamps: number) { lens.emissiveIntensity = .25 + lamps * 4.2; },
+    update(lamps: number) { lens.emissiveIntensity = .25 + lamps * 4.2; face.emissiveIntensity = lamps * lamps * .16; },
     dispose() { geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); texture.dispose(); },
   };
 }

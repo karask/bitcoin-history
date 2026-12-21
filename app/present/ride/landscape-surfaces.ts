@@ -145,15 +145,27 @@ export function createLandscapeSurfaces(layout: LandscapeLayout, groundMat: T.Me
       float landscapeStrata = smoothstep(-.35, .75, sin(landscapeBed) + .45 * sin(landscapeBed * 2.7 + 1.3));
       float landscapeNear = 1.0 / (1.0 + dot(vViewPosition, vViewPosition) * 2.4e-6);
       diffuseColor.rgb *= mix(1.0, mix(.96, .78 + landscapeStrata * .36, .35 + landscapeNear * .65), landscapeSteep) * (.66 + landscapeBroad.a * .52);
+      // Close up, a face breaks into jointed blocks that each catch the light a little differently.
+      vec2 landscapeFacet = vec2(0.0);
+      float landscapeBlocks = landscapeSteep / (1.0 + dot(vViewPosition, vViewPosition) * 2.2e-5);
+      if (landscapeBlocks > .02) {
+        float bed = landscapePoint.y * .15 + dot(landscapePoint.xz, vec2(.014, -.011)) + (landscapeBroad.a + landscapeCliff.a) * 2.3;
+        float row = floor(bed), along = dot(landscapePoint.xz, vec2(.062, .049)) + fract(sin(row * 12.99) * 437.5) * 9.0 + landscapeCliff.a * 2.6;
+        float edge = min(min(fract(bed), 1.0 - fract(bed)) * 1.5, min(fract(along), 1.0 - fract(along)));
+        vec2 block = fract(sin(vec2(dot(vec2(row, floor(along)), vec2(127.1, 311.7)), dot(vec2(row, floor(along)), vec2(269.5, 183.3)))) * 43758.5);
+        float joint = smoothstep(.0, .10 + length(vViewPosition) * .0007, edge + (landscapeSurface.a - .665) * .12);
+        landscapeFacet = (block - .5) * landscapeBlocks * 1.1;
+        diffuseColor.rgb *= mix(1.0, (.84 + block.x * .30) * mix(.52, 1.0, joint), landscapeBlocks);
+      }
       diffuseColor.rgb *= landscapeSurface.a * vec3(0.98749, 1.01371, 0.90302);
     `).replace("#include <normal_fragment_maps>", `
       vec3 mapN = landscapeSurface.rgb * 2.0 - 1.0;
       mapN.xy *= normalScale;
-      mapN.xy = mapN.xy * max(landscapeFine, landscapeSteep * .55) + (landscapeBroad.xy * 2.0 - 1.0) * (.22 + landscapeSteep * .75);
+      mapN.xy = mapN.xy * max(landscapeFine, landscapeSteep * .55) + (landscapeBroad.xy * 2.0 - 1.0) * (.22 + landscapeSteep * .75 - landscapeBlocks * .5) + landscapeFacet;
       normal = normalize(tbn * mapN);
     `);
   };
-  groundMat.customProgramCacheKey = () => "landscape-packed-terrain-v4";
+  groundMat.customProgramCacheKey = () => "landscape-packed-terrain-v5";
   waterMat.color.set(0xffffff); waterMat.vertexColors = true;
   waterMat.normalMap = waterNormal; waterMat.normalScale.set(.59, .57);
   waterMat.roughness = .13; waterMat.metalness = .1; waterMat.opacity = .95; waterMat.envMapIntensity = .8;

@@ -102,13 +102,17 @@ export function createRideScene(canvas: HTMLCanvasElement, track: Track, events:
   };
   const resize = () => {
     const bounds = canvas.getBoundingClientRect(); const width = Math.max(1, bounds.width), height = Math.max(1, bounds.height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality > 0.7 ? 1.5 : quality > 0.4 ? 0.8 : 0.6));
+    // Very large windows stop at six million pixels: beyond that the memory and time cost more than the sharpness shows.
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality > 0.7 ? 1.5 : quality > 0.4 ? 0.8 : 0.6, Math.sqrt(6e6 / (width * height))));
     renderer.setSize(width, height, false); camera.aspect = width / height; camera.updateProjectionMatrix();
     finish?.setSize(canvas.width, canvas.height);
     renderDemand.invalidate();
   };
   resize();
+  let resized = false;
   const draw = (time: number) => {
+    // Resizing clears the picture, so a drop in quality waits for the frame that repaints it.
+    if (resized) { resized = false; resize(); }
     // Prepare the destination and neighbours at the chapter/departure boundary.
     // Never build a detailed miniature when the moving train crosses the
     // halfway point between stations: that used to introduce mid-ride hitches.
@@ -231,7 +235,7 @@ export function createRideScene(canvas: HTMLCanvasElement, track: Track, events:
       if (quality <= 0.35) return false;
       // First give up the finishing pass, then shadows and detail, then resolution.
       quality = quality > 0.9 ? 0.8 : quality > 0.55 ? 0.55 : 0.35;
-      finish?.dispose(); finish = null; renderer.shadowMap.enabled = quality > 0.7; resize(); return true;
+      finish?.dispose(); finish = null; renderer.shadowMap.enabled = quality > 0.7; resized = true; return true;
     },
     dispose: () => {
       for (const exhibit of resident.values()) exhibit.dispose(); resident.clear();

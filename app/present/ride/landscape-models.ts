@@ -112,7 +112,7 @@ function pine(builder: ModelBuilder, seed: number, distant: boolean) {
       builder.raw(boughCards([x, height, z], angle, reach, reach * (distant ? .62 : .44) + .35, .24 + .16 * (1 - t) + random() * .08, colors[(tier + branch) % 4], seed + tier * 11 + branch, distant ? 1 : 2));
     }
   }
-  builder.raw(boughCards([.34, 21.6, -.22], phase, .9, .7, -2.6, colors[2], seed + 5, 1));
+  builder.raw(boughCards([.34, 21.9, -.22], phase, .5, .42, -2.2, colors[0], seed + 5, 1));
 }
 
 function finishTree(b: ModelBuilder, kind: TreeKind, seed: number, distant: boolean) {

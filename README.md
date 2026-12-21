@@ -117,11 +117,27 @@ braced frames, mounting plates and bolts sit on piers anchored to the same terra
 height field; gorge crossings have masonry arches. Water occupies level carved
 basins instead of inheriting the changing price elevation.
 
-Trees and other repeated models share instanced geometry. Spatial batches are
-culled, distant trees switch to lighter models, and small ground details disappear
-at lower quality. Breeze, circling birds, watermill rotation and gently bobbing
+Light follows position along the track, never an event or a price: every tour leaves
+at dawn, crosses a full day, sunset and a starlit night, and arrives at a new sunrise.
+`atmosphere.ts` holds that arc (`DAY_ARC`), the sky, the haze and the reflections, so
+a stop has the same light however it is reached. Lanterns, exhibit lamps and the
+train's own lamps come up as the light goes.
+
+Trees and other repeated models share instanced geometry. Leaves are cut from one
+small atlas drawn at start-up (`foliage.ts`). Grass and flowers (`meadow.ts`) are a
+fixed pool of strips that moves along with the train, so a longer tour needs no more
+memory. Nothing tall grows between an exhibit and its visitor (`inSight` in
+`landscape-layout.ts`). Spatial batches are culled, distant trees switch to lighter
+models, and small ground details disappear at lower quality. Breeze, circling birds, watermill rotation and gently bobbing
 boats freeze when paused or when the device requests reduced motion. The scenery
 is generated locally and needs no external model, texture or wildlife downloads.
+
+At full quality a finishing pass (`finish.ts`) adds soft contact shade, bloom, light
+shafts and a gentle grade. The ride gives things up in order when frames stay slow for
+four seconds: the finishing pass above 24 ms, then, above 42 ms, shadows and near
+detail, then resolution. Only a device far too slow for 3D falls back to the 2D reader. Devices that report four cores or
+fewer start without the finishing pass and shadows. The overhead view traces the route
+in amber with a bead at every stop.
 
 ### Review the detailed stations locally
 
@@ -145,14 +161,15 @@ thefts. Memorials and disputed identities use artifacts, not invented portraits.
 The pizza offer has empty boxes; the purchase has two finished pizzas. Upright
 lids no longer intersect the oven masonry.
 
-The ride uses one shared reflection environment and fixed lights; exhibits add
-no lights of their own. Each is material-batched to fewer than 65 meshes and
+The ride uses one shared reflection environment, made from its own sky, and a fixed
+number of lights: two museum lamps move from stop to stop, so exhibits add no lights
+of their own. Picture lights over the signs are painted glows. Each is material-batched to fewer than 65 meshes and
 700,000 vertices, with explicit geometry/material/texture cleanup on eviction.
 Market lows are a valley with a lake under a painted sky, and crashes break the
 trail down into it with a rockslide. Their plaques show the sourced price milestone,
 else the daily reference, else no figure, and are labelled "interpretive landscape ·
 not a price chart": the mountains are not data. Highs, first quotes and index listings
-keep the labelled directional sculpture. The rail remains the smoothed price-trend
+keep the labelled directional sculpture, a lit ribbon over a rising colonnade. The rail remains the smoothed price-trend
 visualization; its mini-chart uses the same rounded curve.
 
 Every stop also gets a small grove ahead of its exhibit, where the stop's camera

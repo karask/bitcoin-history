@@ -111,7 +111,7 @@ export function createLandscape(path: LandscapePath, track: Track, air = createA
     for (let i = 0; i < 300 * dense; i++) {
       const x = (c + random()) * chunkSize + (c === chunkCount - 1 ? random() * 260 : 0);
       const side = (random() > .53 ? 1 : -1), offset = side * (23 + Math.pow(random(), 1.6) * 800), z = layout.route(x).z + offset;
-      if (!layout.dry(x, z) || layout.nearStation(x, z, 17)) continue;
+      if (!layout.dry(x, z) || layout.nearStation(x, z, 17) || layout.inSight(x, z)) continue;
       // Trees gather into woods on the hillsides and thin out toward the open valley floor.
       const away = Math.abs(offset), woods = woodland(x, z);
       if (woods < (away < 120 ? .5 : .43) + random() * .12) continue;
@@ -125,7 +125,7 @@ export function createLandscape(path: LandscapePath, track: Track, air = createA
     for (let i = 0; i < 125; i++) {
       const x = (c + random()) * chunkSize, z = layout.route(x).z + (random() > .5 ? 1 : -1) * (12 + random() * 150);
       if (x > path.length || !layout.dry(x, z) || layout.nearStation(x, z, 5)) continue;
-      add(i % 12 === 0 ? "rock" : region.kind === "forest" && i % 3 === 0 ? "fern" : i % 4 === 0 ? "flowers" : "grass", x, z, .8 + random() * 1.3, random() * 6.28);
+      add(i % 12 === 0 && !layout.inSight(x, z) ? "rock" : region.kind === "forest" && i % 3 === 0 ? "fern" : i % 4 === 0 ? "flowers" : "grass", x, z, .8 + random() * 1.3, random() * 6.28);
     }
   }
 
@@ -136,7 +136,7 @@ export function createLandscape(path: LandscapePath, track: Track, air = createA
   const ribbon = (r: LandscapeRegion) => {
     const positions: number[] = [], indices: number[] = [], y = layout.water(r).y;
     for (let i = 0; i <= 120; i++) {
-      const z = r.z - 720 + i * 12, x = layout.riverX(r, z), width = 18 + Math.sin(i * .16) * 3;
+      const z = r.z - 720 + i * 12, x = layout.riverX(r, z), width = (18 + Math.sin(i * .16) * 3) * Math.min(1, Math.sqrt(Math.min(i, 120 - i) / 16));
       positions.push(x - width, y, z, x + width, y, z);
       if (i < 120) { const a = i * 2; indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
     }
@@ -224,7 +224,7 @@ export function createLandscape(path: LandscapePath, track: Track, air = createA
       // Natural and built canopies: tall crowns plus an open timber gallery.
       for (let i = -2; i <= 2; i++) {
         const px = x + i * 15, pz = layout.route(px).z;
-        for (const side of [-1, 1]) if (!layout.nearStation(px, pz + side * 18, 10)) add("oak1", px, pz + side * 18, 1.55, i);
+        for (const side of [-1, 1]) if (!layout.nearStation(px, pz + side * 18, 10) && !layout.inSight(px, pz + side * 18)) add("oak1", px, pz + side * 18, 1.55, i);
       }
       if (!layout.nearStation(x, r.z, 55)) {
         const b = new ModelBuilder();

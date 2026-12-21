@@ -73,12 +73,17 @@ export function createLandscapeLayout(path: LandscapePath, track: Track) {
     rz: r.kind === "coast" ? 1060 : r.kind === "alpine" ? 110 : r.kind === "autumn" ? 20 : 78,
   });
   const plotBins = new Map<number, StationPlot[]>();
-  for (const plot of plots) for (let bin = Math.floor((plot.x - 95) / 100); bin <= Math.floor((plot.x + 95) / 100); bin++) {
+  for (const plot of plots) for (let bin = Math.floor((plot.x - 130) / 100); bin <= Math.floor((plot.x + 130) / 100); bin++) {
     const list = plotBins.get(bin) ?? []; list.push(plot); plotBins.set(bin, list);
   }
   const nearStation = (x: number, z: number, margin = 0) => (plotBins.get(Math.floor(x / 100)) ?? []).some(p =>
     Math.abs((x - p.x) * p.sideX + (z - p.z) * p.sideZ) < 27 + margin &&
     Math.abs((x - p.x) * p.forwardX + (z - p.z) * p.forwardZ) < 25 + margin);
+  /** Between an exhibit and the place its visitor stands (rideScene's exhibit camera, yaw -0.35). Nothing tall may grow here. */
+  const inSight = (x: number, z: number) => (plotBins.get(Math.floor(x / 100)) ?? []).some(p => {
+    const back = -((x - p.x) * p.forwardX + (z - p.z) * p.forwardZ), side = (x - p.x) * p.sideX + (z - p.z) * p.sideZ;
+    return back > 0 && back < 100 && Math.abs(side + back * .365) < 38 - back * .2;
+  });
   const height = (x: number, z: number) => {
     const p = route(x), side = z - p.z, away = Math.abs(side), r = regionAt(x);
     const lowHills = Math.sin(x * .008 + z * .011) * 9 + Math.sin(x * .019 - z * .007) * 5;
@@ -126,7 +131,7 @@ export function createLandscapeLayout(path: LandscapePath, track: Track) {
     if (r.kind === "coast") return height(x, z) > w.y + 1;
     return !["wetland", "alpine", "autumn"].includes(r.kind) || Math.hypot((x - w.x) / w.rx, (z - w.z) / w.rz) > 1.07;
   };
-  return { regions, plots, span, route, regionAt, riverX, water, height, nearStation, dry };
+  return { regions, plots, span, route, regionAt, riverX, water, height, nearStation, inSight, dry };
 }
 export type LandscapeLayout = ReturnType<typeof createLandscapeLayout>;
 
@@ -152,7 +157,7 @@ export function stationGroves(layout: LandscapeLayout, target = 14): GroveTree[]
           : r.kind === "wetland" ? (random() > .5 ? "willow" : "birch")
             : random() > .65 ? "birch" : "oak";
       const scale = .7 + random() * .7, yaw = random() * 6.28, tint = .86 + random() * .25;
-      if (Math.abs(z - layout.route(x).z) < 26 || layout.nearStation(x, z, 17) || !layout.dry(x, z)) continue;
+      if (Math.abs(z - layout.route(x).z) < 26 || layout.nearStation(x, z, 17) || layout.inSight(x, z) || !layout.dry(x, z)) continue;
       if (Math.abs(layout.height(x + 5, z) - layout.height(x - 5, z)) > 15) continue;
       trees.push({ x, z, kind, scale, yaw, tint }); placed++;
     }
