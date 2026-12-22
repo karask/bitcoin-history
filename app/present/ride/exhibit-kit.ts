@@ -7,6 +7,12 @@ import type { ExhibitDesign } from "./exhibit-design.ts";
 type Point = [number, number, number];
 type Surface = T.Material;
 
+/** The site's own typeface where the page provides it, so signs match the interface. */
+const signFont = () => {
+  const family = typeof getComputedStyle === "function" && typeof document !== "undefined" && document.body ? getComputedStyle(document.body).getPropertyValue("--sans").trim() : "";
+  return `${family ? `${family}, ` : ""}Arial, sans-serif`;
+};
+
 /** Resource-owning, batched miniature workshop. All coordinates are in local metres. */
 export class ExhibitKit {
   readonly group = new T.Group();
@@ -15,6 +21,7 @@ export class ExhibitKit {
   readonly resources = { geometry: new Set<T.BufferGeometry>(), material: new Set<T.Material>(), texture: new Set<T.Texture>() };
   readonly semantic = new Set<string>();
   private seed = 210000;
+  private readonly font = signFont();
   private disposed = false;
   readonly m: Record<string, T.MeshStandardMaterial>;
   readonly event: PresentationEvent;
@@ -26,17 +33,18 @@ export class ExhibitKit {
     this.group.name = event.slug;
     for (const char of event.slug) this.seed = (this.seed * 31 + char.charCodeAt(0)) >>> 0;
     this.m = {
-      ink: this.material(0x152b2d), edge: this.material(0x0f1a1e), panel: this.material(0x29454b),
+      ink: this.material(0x173337), edge: this.material(0x0f1a1e), panel: this.material(0x29454b),
       stone: this.material(0xd0caba), paper: this.material(0xf1e6cc), cream: this.material(0xddccb0),
       brass: this.material(0xc69a54, .32, .72), steel: this.material(0x81908c, .35, .65),
       red: this.material(0xab4836), blue: this.material(0x4e8299), green: this.material(0x43876a),
       glow: this.material(accent, .5, .15, .5), screen: this.material(0x7aa98f, .6, 0, .25),
-      wood: this.material(0xffffff, .7), brick: this.material(0x945f47, .94),
+      wood: this.material(0xffffff, .52), brick: this.material(0x945f47, .94),
+      wall: this.material(0x24545a, .62), rug: this.material(0x1f4f60, .98), bulb: this.material(0xffd9a0, .5, 0, 2.6),
     };
     const wood = this.texture(512, 128, c => {
-      c.fillStyle = "#825338"; c.fillRect(0, 0, 512, 128);
-      for (let i = 0; i < 150; i++) {
-        c.strokeStyle = i % 2 ? "#946345" : "#70432d"; c.lineWidth = .7;
+      c.fillStyle = "#8a5636"; c.fillRect(0, 0, 512, 128);
+      for (let i = 0; i < 190; i++) {
+        c.strokeStyle = ["#a06a45", "#714129", "#935d3b", "#7d4a2f"][i % 4]; c.lineWidth = .7;
         c.beginPath(); const y = this.random() * 128; c.moveTo(0, y);
         for (let x = 0; x <= 512; x += 32) c.lineTo(x, y + Math.sin(x / 70 + i) * 1.4);
         c.stroke();
@@ -85,7 +93,7 @@ export class ExhibitKit {
       c.fillStyle = options.color ?? "#f0ddb6"; c.textAlign = "center"; c.textBaseline = "middle";
       let size = options.size ?? Math.min(100, height * .5), lines: string[] = [];
       const wrap = () => {
-        c.font = `600 ${size}px Arial,sans-serif`; lines = [];
+        c.font = `600 ${size}px ${this.font}`; lines = [];
         for (const paragraph of text.split("\n")) {
           let line = "";
           for (const word of paragraph.split(" ")) {
@@ -106,22 +114,83 @@ export class ExhibitKit {
     this.box(x, y, z, w + .4, h + .4, .28, this.m.brass);
     return this.label(text, x, y, z + .151, w, h, paper ? { bg: "#eee3cb", color: "#283d3c" } : {});
   }
+  /** Oak herringbone, worn planks or veined marble: one textured slab instead of ninety tiles. */
+  private ground(style: "office" | "workshop" | "civic" | "gallery") {
+    const marble = style === "civic" || style === "gallery";
+    const map = this.texture(1024, 1024, c => {
+      const pick = (list: string[]) => list[Math.floor(this.random() * list.length)];
+      if (marble) {
+        for (let row = 0; row < 8; row++) for (let col = 0; col < 8; col++) {
+          const dark = style === "gallery" && (row + col) % 2 === 1;
+          c.fillStyle = dark ? pick(["#5b7073", "#54686c", "#617679"]) : pick(["#e4dccb", "#ddd4c2", "#e9e2d3"]); c.fillRect(col * 128, row * 128, 127, 127);
+          for (let vein = 0; vein < 3; vein++) {
+            c.strokeStyle = dark ? "#83979855" : "#a99c8655"; c.lineWidth = .8 + this.random() * 1.6; c.beginPath();
+            let x = col * 128 + this.random() * 126, y = row * 128 + 1; c.moveTo(x, y);
+            while (y < row * 128 + 124) { y = Math.min(row * 128 + 125, y + 18); x = Math.max(col * 128 + 1, Math.min(col * 128 + 125, x + (this.random() - .5) * 38)); c.lineTo(x, y); }
+            c.stroke();
+          }
+        }
+        return;
+      }
+      const plank = (corners: [number, number][], tone: string) => {
+        c.fillStyle = tone; c.beginPath(); c.moveTo(...corners[0]); for (const p of corners.slice(1)) c.lineTo(...p); c.fill();
+        const [a, b, d, e] = corners; c.strokeStyle = "#3a211455"; c.lineWidth = 1;
+        for (let i = 1; i < 5; i++) { const t = i / 5 + (this.random() - .5) * .1; c.beginPath(); c.moveTo(a[0] + (e[0] - a[0]) * t, a[1] + (e[1] - a[1]) * t); c.lineTo(b[0] + (d[0] - b[0]) * t, b[1] + (d[1] - b[1]) * t); c.stroke(); }
+        c.strokeStyle = "#2a170ecc"; c.lineWidth = 2; c.beginPath(); c.moveTo(...e); for (const p of corners) c.lineTo(...p); c.stroke();
+      };
+      if (style === "workshop") {
+        for (let row = 0; row < 16; row++) for (let x = -this.random() * 300; x < 1024;) { const w = 260 + this.random() * 260; plank([[x, row * 64], [x + w, row * 64], [x + w, row * 64 + 64], [x, row * 64 + 64]], pick(["#7a5236", "#86603f", "#6d472f", "#8f6846"])); x += w; }
+      } else {
+        // Chevron oak: matched diagonal staves meeting along brass-straight seams.
+        for (let col = 0; col < 8; col++) for (let row = -3; row < 17; row++) { const x = col * 128, y = row * 64, up = col % 2 ? 128 : 0, down = 128 - up; plank([[x, y + up], [x + 128, y + down], [x + 128, y + down + 64], [x, y + up + 64]], pick(["#a87a4e", "#b58657", "#9c6e45", "#ad8052"])); }
+      }
+    });
+    map.wrapS = map.wrapT = T.RepeatWrapping; map.repeat.set(1.35, 1);
+    const surface = this.material(0xffffff, marble ? .26 : .46); surface.map = map;
+    this.box(0, .21, -.75, 33.2, .22, 23.1, surface, 0);
+  }
+  /** Warm light falling down the back wall from the picture lamps above the title. */
+  private wash() {
+    const w = 96, h = 64, pixels = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const fall = 1 - y / (h - 1), i = (y * w + x) * 4; let light = 0; // fall: 0 at the lamps, 1 at the floor
+      for (const lamp of [.27, .73]) light += Math.exp(-(((x / (w - 1) - lamp) / (.1 + fall * .17)) ** 2)) * Math.exp(-fall * 2.5);
+      const edge = Math.min(1, x / 7, (w - 1 - x) / 7, y / 7, (h - 1 - y) / 2);
+      light = Math.min(1, light) * edge; pixels[i] = 255 * light; pixels[i + 1] = 196 * light; pixels[i + 2] = 120 * light; pixels[i + 3] = 255;
+    }
+    const map = new T.DataTexture(pixels, w, h); map.magFilter = map.minFilter = T.LinearFilter; map.colorSpace = T.SRGBColorSpace; map.needsUpdate = true; this.resources.texture.add(map);
+    const glow = new T.MeshBasicMaterial({ map, blending: T.AdditiveBlending, transparent: true, depthWrite: false, opacity: .5 }); this.resources.material.add(glow);
+    const wall = new T.Mesh(new T.PlaneGeometry(33, 19), glow); wall.position.set(0, 10.1, -11.16); this.group.add(wall); this.resources.geometry.add(wall.geometry);
+  }
   floor(style: "office" | "workshop" | "civic" | "gallery" = "office") {
     const { m } = this;
+    const strip = this.material(m.glow.color.getHex(), .5, 0, 1.7);
     this.box(0, -1, 0, 35, 2, 27, m.edge, .3);
+    // A line of light in the district's colour around the foot of the plinth.
+    this.box(0, -1.52, 0, 35.16, .11, 27.16, strip, 0);
     this.box(0, .03, 0, 34.7, .18, 26.7, m.brass);
-    const tile = style === "civic" || style === "gallery" ? m.stone : m.panel;
-    for (let x = -15; x <= 15; x += 3) for (let z = -11.7; z <= 12; z += 3) this.box(x, .22, z, 2.96, .2, 2.94, (Math.round(x + z) % 3 === 0 && style === "gallery") ? m.cream : tile, 0);
+    this.box(0, .2, 12.05, 33.8, .24, 2, m.wood, 0);
+    this.ground(style);
+    if (style === "office") { this.box(0, .345, .4, 27, .06, 16.4, m.brass, 0); this.box(0, .36, .4, 26.6, .07, 16, m.cream, 0); this.box(0, .375, .4, 25.8, .07, 15.2, m.rug, 0); }
     this.box(0, 10, -12, 34, 19.6, .6, style === "workshop" ? m.ink : m.panel);
     if (style === "workshop") {
       for (let row = 0; row < 16; row++) for (let col = 0; col < 15; col++) this.box(-16 + col * 2.2 + (row % 2) * 1.1, .9 + row * 1.12, -11.55, 2.08, 1.02, .22, row % 3 ? m.brick : m.wood);
     } else {
       for (let x = -15; x <= 15; x += 3) {
         this.box(x, 8, -11.58, .18, 15, .15, m.brass, 0);
-        this.box(x + 1.5, 7.7, -11.54, 2.65, 13.7, .18, style === "civic" ? m.wood : m.ink);
+        // A tall field over a wainscot, each with its own raised border.
+        const face = style === "civic" ? m.wood : m.wall, cx = x + 1.5;
+        if (x >= 15) continue;
+        this.box(cx, 9.6, -11.54, 2.65, 10, .18, face); this.box(cx, 9.6, -11.45, 2.05, 9.3, .1, style === "civic" ? m.wood : m.ink, 0);
+        this.box(cx, 2.5, -11.54, 2.65, 3.5, .22, face); this.box(cx, 2.5, -11.42, 2.05, 2.8, .1, style === "civic" ? m.wood : m.ink, 0);
       }
+      this.box(0, 4.4, -11.4, 33, .22, .45, m.brass);
     }
-    this.box(0, 20, -12, 34.5, .5, 1, m.wood);
+    // Pilasters and a stepped cornice frame the back wall like a proscenium.
+    for (const x of [-16.6, 16.6]) {
+      this.box(x, 10, -11.5, 1.15, 19.4, 1.1, m.wood); this.box(x, .8, -11.4, 1.5, 1.2, 1.5, m.edge); this.box(x, 19.2, -11.4, 1.5, .8, 1.5, m.brass);
+    }
+    this.box(0, 19.95, -11.9, 35, .5, 1.4, m.wood); this.box(0, 20.32, -11.8, 35.8, .26, 1.9, m.edge); this.box(0, 20.5, -11.8, 35.4, .1, 1.6, m.brass, 0);
     this.box(0, 1, -11.48, 34, .5, .3, m.brass);
     this.framed(this.event.title, 0, 17.9, -11.38, 30, 3.15);
     // On the plinth's front face, in two halves either side of the terrace steps, which
@@ -129,11 +198,12 @@ export class ExhibitKit {
     this.label(`${this.event.date}   •   ${this.event.evidence.toUpperCase()}`, -11, -.8, 13.52, 11.5, 1.1, { size: 57 });
     this.label("INTERPRETIVE DIORAMA", 11, -.8, 13.52, 11.5, 1.1, { size: 57 });
     // Visible fixtures, not per-exhibit lights: the ride has a fixed light budget.
-    for (const x of [-12, 12]) {
-      this.tube([[x, 20, -11], [x, 21, -8.5], [x, 19.4, -7.5]], .07, m.brass);
-      this.cyl(x, 19.3, -7.5, 1.1, .25, m.ink, this.static, .7);
-      this.cyl(x, 19.14, -7.5, .9, .04, m.glow);
+    for (const x of [-7.6, 7.6]) {
+      for (const dx of [-2.4, 2.4]) this.tube([[x + dx, 20.3, -11.4], [x + dx, 21.1, -10.4], [x + dx, 20.5, -9.5]], .06, m.brass);
+      const shade = this.cyl(x, 20.35, -9.4, .34, 6.4, m.brass); shade.rotation.z = Math.PI / 2;
+      this.box(x, 20.06, -9.4, 6, .08, .36, m.bulb, 0);
     }
+    this.wash();
   }
   desk(x = 0, z = 2, width = 24, height = 5.8) {
     this.box(x, height, z, width, .65, 8, this.m.wood, .12);

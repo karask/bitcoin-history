@@ -10,6 +10,30 @@ const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 export const smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 export function landscapeRandom(seed: number) { return () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; }; }
 
+const cellHash = (x: number, z: number) => {
+  let n = Math.imul(x, 374761393) + Math.imul(z, 668265263);
+  n = Math.imul(n ^ n >>> 13, 1274126177);
+  return ((n ^ n >>> 16) >>> 0) / 4294967295;
+};
+const valueNoise = (x: number, z: number) => {
+  const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz, u = fx * fx * fx * (fx * (fx * 6 - 15) + 10), v = fz * fz * fz * (fz * (fz * 6 - 15) + 10);
+  const a = cellHash(ix, iz), b = cellHash(ix + 1, iz), c = cellHash(ix, iz + 1), d = cellHash(ix + 1, iz + 1);
+  return (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v;
+};
+/** Sharp crests with branching spurs, 0–1: each finer fold follows the crest of the last. */
+const mountainRidges = (x: number, z: number) => {
+  let sum = 0, amplitude = .58, frequency = 1 / 640, crest = 1;
+  for (let octave = 0; octave < 3; octave++) {
+    const fold = 1 - Math.abs(valueNoise(x * frequency + octave * 17.3 + z * frequency * .31, z * frequency - octave * 9.1) * 2 - 1);
+    const sharp = fold * fold; sum += sharp * amplitude * crest; crest = .35 + sharp * .65;
+    amplitude *= .42; frequency *= 2.3;
+  }
+  return sum;
+};
+
+/** Woods and clearings, 0–1, shared by all scattered planting. */
+export const woodland = (x: number, z: number) => valueNoise(x / 170 + 40, z / 150 - 7) * .68 + valueNoise(x / 61 - 13, z / 58 + 5) * .32;
+
 /** A shared height field: scenery, footings, water and the visible land use it. */
 export function createLandscapeLayout(path: LandscapePath, track: Track) {
   const regionCount = Math.max(7, Math.round(path.length / 10500) * 7);
@@ -49,19 +73,23 @@ export function createLandscapeLayout(path: LandscapePath, track: Track) {
     rz: r.kind === "coast" ? 1060 : r.kind === "alpine" ? 110 : r.kind === "autumn" ? 20 : 78,
   });
   const plotBins = new Map<number, StationPlot[]>();
-  for (const plot of plots) for (let bin = Math.floor((plot.x - 95) / 100); bin <= Math.floor((plot.x + 95) / 100); bin++) {
+  for (const plot of plots) for (let bin = Math.floor((plot.x - 130) / 100); bin <= Math.floor((plot.x + 130) / 100); bin++) {
     const list = plotBins.get(bin) ?? []; list.push(plot); plotBins.set(bin, list);
   }
   const nearStation = (x: number, z: number, margin = 0) => (plotBins.get(Math.floor(x / 100)) ?? []).some(p =>
     Math.abs((x - p.x) * p.sideX + (z - p.z) * p.sideZ) < 27 + margin &&
     Math.abs((x - p.x) * p.forwardX + (z - p.z) * p.forwardZ) < 25 + margin);
+  /** Between an exhibit and the place its visitor stands (rideScene's exhibit camera, yaw -0.35). Nothing tall may grow here. */
+  const inSight = (x: number, z: number) => (plotBins.get(Math.floor(x / 100)) ?? []).some(p => {
+    const back = -((x - p.x) * p.forwardX + (z - p.z) * p.forwardZ), side = (x - p.x) * p.sideX + (z - p.z) * p.sideZ;
+    return back > 0 && back < 100 && Math.abs(side + back * .365) < 38 - back * .2;
+  });
   const height = (x: number, z: number) => {
     const p = route(x), side = z - p.z, away = Math.abs(side), r = regionAt(x);
     const lowHills = Math.sin(x * .008 + z * .011) * 9 + Math.sin(x * .019 - z * .007) * 5;
-    const ridges = Math.pow(Math.abs(Math.sin(x * .0028 + z * .0037) + Math.sin(x * .005 - z * .0018) * .36), 1.8);
-    const crags = Math.abs(Math.sin(x * .014 + z * .019)) * 37 + Math.sin(x * .038 - z * .022) * 13 + Math.sin(x * .071 + z * .064) * 5;
     let y = p.y - 10 + smooth(12, 110, away) * lowHills;
-    y += smooth(210, 1000, away) * (ridges * 280 + crags + 55);
+    const rise = smooth(170, 980, away);
+    if (rise > 0) y += rise * (mountainRidges(x, z) * (430 + 190 * smooth(1000, 2200, away)) + 34);
     // Flat bodies of water, carved into the land; no price-following uphill water.
     for (const k of [r.index - 1, r.index, r.index + 1]) {
       const feature = regions[k]; if (!feature) continue;
@@ -103,7 +131,7 @@ export function createLandscapeLayout(path: LandscapePath, track: Track) {
     if (r.kind === "coast") return height(x, z) > w.y + 1;
     return !["wetland", "alpine", "autumn"].includes(r.kind) || Math.hypot((x - w.x) / w.rx, (z - w.z) / w.rz) > 1.07;
   };
-  return { regions, plots, span, route, regionAt, riverX, water, height, nearStation, dry };
+  return { regions, plots, span, route, regionAt, riverX, water, height, nearStation, inSight, dry };
 }
 export type LandscapeLayout = ReturnType<typeof createLandscapeLayout>;
 
@@ -129,7 +157,7 @@ export function stationGroves(layout: LandscapeLayout, target = 14): GroveTree[]
           : r.kind === "wetland" ? (random() > .5 ? "willow" : "birch")
             : random() > .65 ? "birch" : "oak";
       const scale = .7 + random() * .7, yaw = random() * 6.28, tint = .86 + random() * .25;
-      if (Math.abs(z - layout.route(x).z) < 26 || layout.nearStation(x, z, 17) || !layout.dry(x, z)) continue;
+      if (Math.abs(z - layout.route(x).z) < 26 || layout.nearStation(x, z, 17) || layout.inSight(x, z) || !layout.dry(x, z)) continue;
       if (Math.abs(layout.height(x + 5, z) - layout.height(x - 5, z)) > 15) continue;
       trees.push({ x, z, kind, scale, yaw, tint }); placed++;
     }

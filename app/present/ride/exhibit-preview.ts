@@ -22,21 +22,21 @@ export function mountExhibitPreview(canvas: HTMLCanvasElement, event: Presentati
   // horizon colour of the CSS sky behind the canvas.
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0xd3e3e3, 90, 300);
-  scene.add(new THREE.HemisphereLight(0xe0f0ee, 0x777456, 1.2));
+  scene.add(new THREE.HemisphereLight(0xdcecf2, 0x6d6c4c, 0.8));
   const pmrem = new THREE.PMREMGenerator(renderer), room = new RoomEnvironment();
   const environment = pmrem.fromScene(room, 0.04);
   scene.environment = environment.texture; scene.environmentIntensity = 0.35;
   room.dispose(); pmrem.dispose();
-  const sun = new THREE.DirectionalLight(0xffe7ba, 2.2);
+  const sun = new THREE.DirectionalLight(0xffe2ae, 3);
   sun.position.set(-90, 140, 100); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 10, far: 360 });
   sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.04;
-  const fill = new THREE.DirectionalLight(0xffe0b0, 0.65); fill.position.set(0, 12, 60);
+  const fill = new THREE.DirectionalLight(0xffe0b0, 0.4); fill.position.set(0, 12, 60);
   const rim = new THREE.DirectionalLight(0xa7ccdf, 0.8); rim.position.set(40, 30, -30);
   scene.add(sun, fill, rim);
 
   const groundGeometry = new THREE.CircleGeometry(420, 64);
-  const groundMaterial = new THREE.MeshStandardMaterial({ color: 0x6d8741, roughness: 0.95 });
+  const groundMaterial = new THREE.MeshStandardMaterial({ color: 0x587a34, roughness: 0.95 });
   const ground = new THREE.Mesh(groundGeometry, groundMaterial);
   ground.rotation.x = -Math.PI / 2; ground.position.y = -2.05; ground.receiveShadow = true;
   scene.add(ground);
@@ -48,7 +48,7 @@ export function mountExhibitPreview(canvas: HTMLCanvasElement, event: Presentati
   // the ride leaves room for its panels, and this frame has none.
   const camera = new THREE.PerspectiveCamera(49, 1, 0.5, 2000);
   const focus = new THREE.Vector3(0, 7.5, 0);
-  let yaw = -0.35, pitch = 0.25;
+  let yaw = -0.35, pitch = 0.19;
   const radius = () => 51 * (camera.aspect < 1 ? 1.4 : 1);
   const place = () => {
     const r = radius();

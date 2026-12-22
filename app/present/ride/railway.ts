@@ -1,4 +1,5 @@
 import * as T from "three";
+import { applyAtmosphere, createAtmosphereUniforms } from "./atmosphere.ts";
 import type { LandscapeLayout, LandscapePath } from "./landscape-layout.ts";
 import { ModelBuilder } from "./landscape-models.ts";
 import { freezeStaticTransforms, type StaticInstanceBatch } from "./instance-culling.ts";
@@ -6,7 +7,7 @@ import { freezeStaticTransforms, type StaticInstanceBatch } from "./instance-cul
 const v = (p: { x: number; y: number; z: number }) => new T.Vector3(p.x, p.y, p.z);
 
 /** Structural geometry shares the exact ride path and actual terrain footings. */
-export function createRailway(path: LandscapePath, land: LandscapeLayout) {
+export function createRailway(path: LandscapePath, land: LandscapeLayout, air = createAtmosphereUniforms()) {
   const group = new T.Group(); group.name = "engineered-railway";
   const geometries = new Set<T.BufferGeometry>(), materials = new Set<T.Material>();
   const own = <G extends T.BufferGeometry>(g: G) => { geometries.add(g); return g; };
@@ -21,6 +22,7 @@ export function createRailway(path: LandscapePath, land: LandscapeLayout) {
   const blockGeometry = own(new T.BoxGeometry(1, 1, 1));
   const concrete = mat({ color: 0xb0afa0, roughness: .95 });
   const bronze = mat({ color: 0xb49861, metalness: .55, roughness: .4 });
+  for (const m of [steel, frameMat, detailMat, concrete, bronze]) applyAtmosphere(m, air, m === detailMat);
   const cross = new ModelBuilder();
   cross.box([0, -.4, 0], [4.25, .32, .65], 0x42645a);
   for (const side of [-1, 1]) {
@@ -37,10 +39,10 @@ export function createRailway(path: LandscapePath, land: LandscapeLayout) {
       return target.copy(v(f.point)).addScaledVector(v(f.side), this.offset).addScaledVector(v(f.up), this.lift);
     }
   }
-  const batch = (geometry: T.BufferGeometry, material: T.Material, matrices: T.Matrix4[], parent: T.Group) => {
+  const batch = (geometry: T.BufferGeometry, material: T.Material, matrices: T.Matrix4[], parent: T.Group, shadows = true) => {
     if (!matrices.length) return;
     const mesh = new T.InstancedMesh(geometry, material, matrices.length);
-    matrices.forEach((m, i) => mesh.setMatrixAt(i, m)); mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere(); mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh); cullable.push({ mesh });
+    matrices.forEach((m, i) => mesh.setMatrixAt(i, m)); mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere(); mesh.castShadow = mesh.receiveShadow = shadows; parent.add(mesh); cullable.push({ mesh });
   };
   const block = (p: T.Vector3, scale: T.Vector3, rotation?: T.Quaternion) => {
     dummy.position.copy(p); dummy.scale.copy(scale); dummy.quaternion.copy(rotation ?? new T.Quaternion()); dummy.updateMatrix(); return dummy.matrix.clone();
@@ -74,6 +76,36 @@ export function createRailway(path: LandscapePath, land: LandscapeLayout) {
     }
     batch(crossGeometry, detailMat, crosses, node); batch(blockGeometry, concrete, columns, node); batch(blockGeometry, concrete, footings, node);
     batch(beamGeometry, frameMat, braces, node); batch(blockGeometry, bronze, collars, node);
+  }
+
+  // Lanterns keep to the rider's left, so they never stand between a stop's camera and its
+  // exhibit. Their glass and the pools of light beneath follow the hour of the ride.
+  const lantern = new ModelBuilder();
+  lantern.rod([0, -.6, 0], [0, 1.1, 0], .13, 0x2c423d); lantern.rod([0, 1, 0], [.5, 1.6, 0], .08, 0x2c423d); lantern.rod([.5, 1.6, 0], [1.5, 1.7, 0], .08, 0x2c423d);
+  lantern.cone([1.5, 1.35, 0], .62, .42, 0x2c423d, .16, 8); lantern.cone([1.5, .24, 0], .3, .16, 0xb49861, .42, 8);
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + .785; lantern.rod([1.5 + Math.cos(a) * .4, .3, Math.sin(a) * .4], [1.5 + Math.cos(a) * .5, 1.18, Math.sin(a) * .5], .035, 0xb49861); }
+  const frameVertices = lantern.parts.reduce((sum, g) => sum + g.getAttribute("position").count, 0);
+  lantern.ball([1.5, .74, 0], [.34, .42, .34], 0xffe2b0, 1);
+  const lanternGeometry = own(lantern.finish()), glow = new Float32Array(lanternGeometry.getAttribute("position").count).fill(1, frameVertices);
+  lanternGeometry.setAttribute("glow", new T.BufferAttribute(glow, 1));
+  const poolGeometry = own(new T.CircleGeometry(1, 40).rotateX(-Math.PI / 2));
+  const poolMat = new T.ShaderMaterial({
+    uniforms: { airLamps: air.airLamps }, transparent: true, depthWrite: false, blending: T.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, toneMapped: false,
+    vertexShader: "varying vec2 vPool; void main() { vPool = position.xz; gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0); }",
+    fragmentShader: "varying vec2 vPool; uniform float airLamps; void main() { float d = 1.0 - min(1.0, length(vPool)); gl_FragColor = vec4(vec3(1.0, .6, .26) * d * d * .34 * airLamps * airLamps, 1.0); }",
+  }); materials.add(poolMat);
+  for (let start = 0, chunk = 0; start < path.totalDistance; start += 400, chunk++) {
+    const heads: T.Matrix4[] = [], poles: T.Matrix4[] = [], pools: T.Matrix4[] = [];
+    for (let d = Math.ceil(start / 50) * 50 + 20; d < Math.min(path.totalDistance, start + 400); d += 50) {
+      const f = path.frame(path.uAtDistance(d)), at = v(f.point).addScaledVector(v(f.side), -8.4), ground = land.height(at.x, at.z), top = f.point.y + 3.2;
+      if (top - ground > 34 || !land.dry(at.x, at.z) || land.nearStation(at.x, at.z, 2)) continue;
+      heads.push(block(new T.Vector3(at.x, top, at.z), new T.Vector3(1.15, 1.15, 1.15), new T.Quaternion().setFromAxisAngle(axis, -Math.atan2(f.side.z, f.side.x))));
+      poles.push(beam(new T.Vector3(at.x, ground - .5, at.z), new T.Vector3(at.x, top - .4, at.z), .15));
+      const normal = new T.Vector3(land.height(at.x - 3, at.z) - land.height(at.x + 3, at.z), 6, land.height(at.x, at.z - 3) - land.height(at.x, at.z + 3)).normalize();
+      pools.push(block(new T.Vector3(at.x, ground + .35, at.z), new T.Vector3(13, 1, 13), new T.Quaternion().setFromUnitVectors(axis, normal)));
+    }
+    const node = chunks[chunk].group;
+    batch(lanternGeometry, detailMat, heads, node); batch(beamGeometry, frameMat, poles, node); batch(poolGeometry, poolMat, pools, node, false);
   }
 
   // River crossings have a substantial masonry arch, not a forest of sky pillars.
@@ -116,11 +148,22 @@ export function createRailway(path: LandscapePath, land: LandscapeLayout) {
     const rotation = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3(plot.sideX, 0, plot.sideZ), new T.Vector3(0, 1, 0), new T.Vector3(-plot.forwardX, 0, -plot.forwardZ)));
     return block(new T.Vector3(plot.x, plot.y, plot.z), new T.Vector3(1, 1, 1), rotation);
   }), group);
+  // From overhead the rail itself is a thread, so the route is traced in light, a bead at every stop.
+  const overview = new T.Group(); overview.visible = false; group.add(overview);
+  class Route extends T.Curve<T.Vector3> {
+    constructor() { super(); }
+    getPoint(t: number, target = new T.Vector3()) { const p = path.point(t); return target.set(p.x, p.y + 6, p.z); }
+  }
+  const traceMat = new T.MeshBasicMaterial({ color: 0xff8a1c, fog: false }), beadMat = new T.MeshBasicMaterial({ color: 0xfff1d6, fog: false }); materials.add(traceMat); materials.add(beadMat);
+  overview.add(new T.Mesh(own(new T.TubeGeometry(new Route(), 900, 3.4, 6, false)), traceMat));
+  const beads = new T.InstancedMesh(own(new T.SphereGeometry(9, 14, 10)), beadMat, Math.max(1, land.plots.length));
+  land.plots.forEach((plot, i) => beads.setMatrixAt(i, new T.Matrix4().makeTranslation(plot.x - plot.sideX * 31 - plot.forwardX * 18, plot.y + 12, plot.z - plot.sideZ * 31 - plot.forwardZ * 18)));
+  beads.computeBoundingSphere(); overview.add(beads);
   freezeStaticTransforms(group);
   let disposed = false;
   return {
     group, cullable,
-    update(u: number, overview: boolean) { for (const chunk of chunks) chunk.group.visible = Math.abs(chunk.u - u) * path.length < (overview ? 6500 : 3100); },
+    update(u: number, overhead: boolean) { overview.visible = overhead; for (const chunk of chunks) chunk.group.visible = Math.abs(chunk.u - u) * path.length < (overhead ? 6500 : 3100); },
     dispose() {
       if (disposed) return; disposed = true;
       group.traverse(o => { if (o instanceof T.InstancedMesh) o.dispose(); }); geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); group.clear();

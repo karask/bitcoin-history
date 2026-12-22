@@ -65,7 +65,9 @@ test("landscape and railway use finite, bounded geometry and release shared reso
   assert.ok(uniqueVertices < 1300000, `shared geometry exceeds budget: ${uniqueVertices}`);
   for (const u of [0, .25, .5, .8, 1]) { world.update(3, u, false, .55); railway.update(u, false); }
   world.update(4, .5, true, 1); railway.update(.5, true);
+  // Grass and flowers follow the train and have their own test below.
   const staticBatches = new Set(world.cullable.map(b => b.mesh)), boats = [];
+  world.group.getObjectByName("meadow").traverse(o => staticBatches.add(o));
   world.group.traverse(o => { if (o.isInstancedMesh && !staticBatches.has(o)) boats.push(o); });
   assert.ok(boats.length > 0, "animated boats remain outside the static visibility cache");
   const versions = boats.map(b => b.instanceMatrix.version);
@@ -105,6 +107,30 @@ test("every stop has trees in the view its exhibit camera frames", () => {
   }
 });
 
+test("no tree stands between a visitor and the exhibit", () => {
+  // The visitor's place is rideScene's exhibit camera: yaw -0.35, pitch 0.19, 55 away, or 80 on a phone.
+  for (const selection of [events.filter(e => e.significance === "landmark"), events.filter(e => e.categories.includes("finance"))]) {
+    const { track, path } = make(selection), world = createLandscape(path, track), place = new T.Matrix4(), trees = [];
+    world.group.traverse(mesh => {
+      if (!mesh.isInstancedMesh || !mesh.geometry.getAttribute("uv")) return; // Only trees use the leaf atlas.
+      mesh.geometry.computeBoundingBox();
+      const { min, max } = mesh.geometry.boundingBox, crown = Math.max(max.x, max.z, -min.x, -min.z);
+      for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, place); trees.push({ x: place.elements[12], z: place.elements[14], r: crown * place.getMaxScaleOnAxis() }); }
+    });
+    assert.ok(trees.length > 500);
+    for (const plot of world.layout.plots) for (const radius of [55, 80]) for (const target of [-15, 0, 15]) {
+      const reach = radius * Math.cos(.19), s = Math.sin(-.35) * reach, f = -Math.cos(.35) * reach;
+      const from = [plot.x + plot.sideX * s + plot.forwardX * f, plot.z + plot.sideZ * s + plot.forwardZ * f];
+      const to = [plot.x + plot.sideX * target, plot.z + plot.sideZ * target], dx = to[0] - from[0], dz = to[1] - from[1];
+      for (const tree of trees) {
+        const t = Math.max(0, Math.min(1, ((tree.x - from[0]) * dx + (tree.z - from[1]) * dz) / (dx * dx + dz * dz)));
+        assert.ok(Math.hypot(tree.x - from[0] - dx * t, tree.z - from[1] - dz * t) > tree.r * .8, "a crown hides the exhibit");
+      }
+    }
+    world.dispose();
+  }
+});
+
 test("the sea never sits above the rail beside it", () => {
   // A coast on a rising stretch of price used its centre's height, so its lower end and
   // the previous region looked up at a sheet of water overhead.
@@ -115,4 +141,36 @@ test("the sea never sits above the rail beside it", () => {
       for (let x = r.x - land.span * .7; x <= r.x + land.span * .7; x += 20) assert.ok(sea < land.route(x).y, `sea at ${Math.round(sea)} above the rail at ${Math.round(land.route(x).y)}`);
     }
   }
+});
+
+test("a fixed pool of grass follows the train and keeps clear of rail, exhibits and water", () => {
+  const { track, path } = make(events.filter(e => e.significance === "landmark"));
+  const world = createLandscape(path, track), land = world.layout, meadow = world.group.getObjectByName("meadow");
+  const settle = u => { let frames = 0; while (world.update(frames / 60, u, false, 1)) assert.ok(++frames < 400, "planting must finish"); };
+  const strips = [...meadow.children], place = new T.Matrix4(), at = new T.Vector3();
+  settle(0);
+  // Rolling forward plants a little at a time; no frame may refill the whole pool.
+  let moved = 0;
+  for (let i = 1; i <= 240; i++) {
+    for (const strip of strips) strip.instanceMatrix.clearUpdateRanges();
+    world.update(i / 60, i / 240 * .05, false, 1);
+    const plants = strips.reduce((n, strip) => n + strip.instanceMatrix.updateRanges.reduce((sum, range) => sum + range.count / 16, 0), 0);
+    assert.ok(plants <= 200, `one frame planted ${plants}`); moved += plants;
+  }
+  assert.ok(moved > 0, "new strips are planted ahead of the train");
+  for (const u of [0, .2, .45, .7, 1]) {
+    settle(u);
+    assert.deepEqual([...meadow.children], strips, "the pool never grows");
+    let planted = 0;
+    for (const strip of strips) for (let i = 0; i < strip.count; i++) {
+      strip.getMatrixAt(i, place); at.setFromMatrixPosition(place); planted++;
+      assert.ok(Math.abs(at.z - land.route(at.x).z) >= 3.9, "nothing grows between the rails");
+      assert.ok(!land.nearStation(at.x, at.z, -3.6), "nothing grows through an exhibit");
+      assert.ok(land.dry(at.x, at.z), "nothing grows in open water");
+    }
+    assert.ok(planted > 1500, `only ${planted} plants beside the rail at ${u}`);
+  }
+  assert.equal(world.update(9, .5, true, 1), false, "the overhead view plants nothing");
+  assert.equal(meadow.visible, false);
+  world.dispose();
 });
