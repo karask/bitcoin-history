@@ -18,12 +18,15 @@ import { createRideAudio, type RideAudio } from "./ride/audio";
 import { usePrefersReducedMotion } from "./usePrefersReducedMotion";
 import priceContext from "@/content/price-context.json";
 import { formatDailyPrice } from "@/lib/prices";
+import { stopCaptions } from "@/lib/captions";
 import RailMode from "./RailMode";
 import RideHUD from "./ride/RideHUD";
+import RideCaptions from "./ride/RideCaptions";
 import RideSettings from "./RideSettings";
 import type { RideTelemetry, RideView } from "@/lib/ride-path";
 import { sitePath } from "@/lib/site-path";
 import { matchesPlace } from "@/lib/places";
+import { filteredShow, filteredTagline, shapeSetlist } from "@/lib/setlist-definitions";
 
 // three.js only downloads if someone actually enters the ride, so the archive pages and
 // the Reader fallback never pay for it.
@@ -87,6 +90,8 @@ export default function PresentationExperience({
   const [started, setStarted] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [seekVersion, setSeekVersion] = useState(0);
+  /** Which of the stop's captions is up. Every departure starts the next stop from its first. */
+  const [captionIndex, setCaptionIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
   const [soundEnabled, setSoundEnabled] = useState(false);
@@ -160,10 +165,11 @@ export default function PresentationExperience({
           && (!params.get("sig") || params.get("sig") === "all" || event.significance === params.get("sig"))
           && (!params.get("domain") || params.get("domain") === "all" || event.scope === params.get("domain"))
           && (!params.get("evidence") || params.get("evidence") === "all" || event.evidence === params.get("evidence"));
-      }).sort((a, b) => ({ landmark: 0, major: 1, context: 2 }[a.significance] - { landmark: 0, major: 1, context: 2 }[b.significance]))
-        .slice(0, 24).sort((a, b) => a.date.localeCompare(b.date));
+      });
+      const matching = selected.length;
+      selected = shapeSetlist(selected, filteredShow);
       id = "filtered"; title = "Your Filter"; kicker = "THE CURRENT SELECTION";
-      tagline = "Every event matching the filters you left set on the archive.";
+      tagline = filteredTagline(selected.length, matching);
     } else selected = option.eventSlugs.map(slug => allEvents.find(event => event.slug === slug)).filter((event): event is PresentationEvent => Boolean(event));
     const slug = params.get("event"), requested = slug ? allEvents.find(event => event.slug === slug) : undefined;
     if (requested && !selected.some(event => event.slug === requested.slug)) selected = [...selected, requested].sort((a, b) => a.date.localeCompare(b.date));
@@ -205,6 +211,7 @@ export default function PresentationExperience({
     const destination = clamp(requestedIndex, 0, eventCount - 1);
     if (destination === safeIndex) return;
     setCurrentIndex(destination);
+    setCaptionIndex(0);
     setRailArrived(false);
   }, [eventCount, safeIndex]);
 
@@ -221,17 +228,21 @@ export default function PresentationExperience({
     else detailRef.current?.close();
   }, [detailsOpen]);
 
-  // Arrival contract: the dwell clock starts only once the vehicle has stopped.
+  const captions = useMemo(() => currentEvent ? stopCaptions(currentEvent, dwellFor(currentEvent.significance)) : [], [currentEvent]);
+
+  // Arrival contract: the caption clock starts only once the vehicle has stopped, and the
+  // train leaves only when the last caption has had its reading time.
+  const captionMs = captions[captionIndex]?.ms ?? 0;
+  const lastCaption = captionIndex >= captions.length - 1;
   useEffect(() => {
     if (!started || !playing || !arrived || eventCount < 2) return;
-    if (safeIndex >= eventCount - 1) {
-      const finish = window.setTimeout(() => setPlaying(false), 0);
-      return () => window.clearTimeout(finish);
-    }
-    const dwell = dwellFor(events[safeIndex].significance) / speed;
-    const timer = window.setTimeout(() => goTo(safeIndex + 1), dwell);
+    const timer = window.setTimeout(() => {
+      if (!lastCaption) setCaptionIndex((index) => index + 1);
+      else if (safeIndex < eventCount - 1) goTo(safeIndex + 1);
+      else setPlaying(false);
+    }, captionMs / speed);
     return () => window.clearTimeout(timer);
-  }, [arrived, eventCount, events, goTo, playing, safeIndex, speed, started]);
+  }, [arrived, captionIndex, captionMs, eventCount, goTo, lastCaption, playing, safeIndex, speed, started]);
 
   const togglePlay = useCallback(() => {
     if (eventCount < 2) return;
@@ -572,8 +583,11 @@ export default function PresentationExperience({
                   </p>
                   <time dateTime={currentEvent.date}>{formatEventRange(currentEvent)}</time>
                   <h1 id={`scene-${currentEvent.slug}`}>{currentEvent.title}</h1>
-                  <p className="scene-summary">{currentEvent.summary}</p>
-                  {mode === "ride" && <button className="read-exhibit" type="button" onClick={() => { setPlaying(false); setDetailsOpen(true); }}>Read the story & sources <span aria-hidden="true">↗</span></button>}
+                  {mode === "ride" ? <>
+                    <RideCaptions captions={captions} active={captionIndex} running={playing && eventCount > 1} speed={speed} onSelect={setCaptionIndex}>
+                      <button className="read-exhibit" type="button" onClick={() => { setPlaying(false); setDetailsOpen(true); }}><span>Read the story<span className="read-more"> & sources</span></span> <span aria-hidden="true">↗</span></button>
+                    </RideCaptions>
+                  </> : <p className="scene-summary">{currentEvent.summary}</p>}
                   <div className="scene-context">
                     <div>
                       <span className="context-label">WHY IT MATTERS</span>
@@ -666,6 +680,7 @@ export default function PresentationExperience({
                   value={safeIndex}
                   onChange={(event) => {
                     setCurrentIndex(clamp(Number(event.currentTarget.value), 0, eventCount - 1));
+                    setCaptionIndex(0);
                     setRailArrived(false);
                     setSeekVersion(version => version + 1);
                     setPlaying(true);

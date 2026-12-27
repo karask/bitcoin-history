@@ -5,6 +5,7 @@ import Link from "@/components/SiteLink";
 import SiteHeader from "@/components/SiteHeader";
 import { sitePath } from "@/lib/site-path";
 import { formatDailyPrice } from "@/lib/prices";
+import { correctionUrl } from "@/lib/corrections";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   categoryIds,
@@ -430,7 +431,7 @@ export default function TimelineExplorer({ events, defaultShow, archive }: Timel
     <section className="method" id="method">
       <p className="eyebrow">HOW WE KNOW</p>
       <h2>History, with receipts.</h2>
-      <div><p>Every record includes a direct source wherever one survives: blocks and transactions, BIPs and release notes, court records and enacted laws.</p><p>Claims are labelled when dates are estimated or interpretations are disputed. Exchange failures are never described as protocol failures.</p><p>The archive is editorially reviewed, versioned, and designed to accept corrections without silently rewriting the past.</p></div>
+      <div><p>Every record includes a direct source wherever one survives: blocks and transactions, BIPs and release notes, court records and enacted laws.</p><p>Claims are labelled when dates are estimated or interpretations are disputed. Exchange failures are never described as protocol failures.</p><p>The archive is editorially reviewed, versioned, and designed to accept corrections without silently rewriting the past. <a href={correctionUrl()} target="_blank" rel="noreferrer">Suggest a correction ↗</a></p></div>
     </section>
     <footer className="site-footer"><span>BITCOIN TIMECHAIN</span><span>ENGLISH · TRANSLATION READY</span><span>UPDATED {archive.updated}</span></footer>
   </main>;

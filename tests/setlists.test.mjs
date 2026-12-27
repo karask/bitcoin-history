@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const { setlists, shapeSetlist } = await import("../lib/setlist-definitions.ts");
+const { filteredShow, filteredTagline, setlists, shapeSetlist } = await import("../lib/setlist-definitions.ts");
 
 const readCorpus = async (name) => JSON.parse(await readFile(new URL(`../content/events-${name}.json`, import.meta.url), "utf8"));
 // Same order as lib/events.ts: date, then title.
@@ -156,4 +156,18 @@ test("time spacing fills the longest silences first", () => {
   assert.ok(anchored.some((e) => e.slug === "anchor"));
   // Deterministic: same input, same show.
   assert.deepEqual(shapeSetlist(pool, { limit: 5, select: () => true }), shapeSetlist(pool, { limit: 5, select: () => true }));
+});
+
+test("riding a filter covers its whole span and says when it leaves events out", () => {
+  // Regression: the ride kept the first 24 matches by date, so every policy event stopped at May 2021.
+  const policy = all.filter((event) => event.categories.includes("policy"));
+  const ride = shapeSetlist(policy, filteredShow);
+  assert.ok(policy.length > filteredShow.limit && ride.length === filteredShow.limit);
+  const chosen = ride.filter((event) => event.significance !== "landmark");
+  assert.ok(chosen.at(-1).date >= "2025", `the last policy stop is ${chosen.at(-1).date}`);
+  assert.match(filteredTagline(ride.length, policy.length), new RegExp(`^${ride.length} of the ${policy.length} events`));
+
+  const few = all.filter((event) => event.kind === "fork");
+  assert.deepEqual(shapeSetlist(few, filteredShow), few, "a short filter rides in full");
+  assert.match(filteredTagline(few.length, few.length), /^Every event/);
 });

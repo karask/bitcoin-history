@@ -40,7 +40,7 @@ test("server-renders the timeline explorer and site metadata", async () => {
   assert.match(html, new RegExp(`${curatedCount}[^<]*</strong>[^<]*CURATED`, "i"));
   assert.match(html, new RegExp(`${eventCount}[^<]*</strong>[^<]*ALL EVENTS`, "i"));
   assert.match(html, new RegExp(`/events/${firstCuratedEvent.slug}`, "i"));
-  assert.match(html, /og\.png/i);
+  assert.match(html, /og\.jpg/i);
   assert.doesNotMatch(html, /codex-preview|Your site is taking shape|react-loading-skeleton/i);
 });
 
@@ -108,7 +108,7 @@ test("event detail metadata is record-specific and clears the generic card", asy
   const escapedTitle = event.title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   assert.match(html, new RegExp(escapedTitle, "i"));
   assert.match(html, /SOURCES/i);
-  assert.doesNotMatch(html, /og\.png/i);
+  assert.doesNotMatch(html, /og\.jpg/i);
 });
 
 test("presentation route renders a user-triggered launch", async () => {
@@ -144,6 +144,35 @@ test("robots and sitemap use absolute canonical URLs and archive revision dates"
   assert.equal(sitemap.status, 200);
   const xml = await sitemap.text();
   assert.match(xml, /<loc>https:\/\/kkarasavvas\.com\/bitcoin-history\/events\//i);
+  assert.match(xml, /<loc>https:\/\/kkarasavvas\.com\/bitcoin-history\/<\/loc>/i, "the home page lives at the slash");
   const { source } = JSON.parse(await readFile(new URL("../content/price-context.json", import.meta.url), "utf8"));
   assert.match(xml, new RegExp(`<lastmod>${source.retrievedOn}T00:00:00\\.000Z</lastmod>`, "i"));
+});
+
+test("a missing page keeps the site around it and retries an address without its slash", async () => {
+  const response = await render("/no-such-page");
+  assert.equal(response.status, 404);
+  const html = await response.text();
+  assert.match(html, /This page isn’t in the chain/);
+  assert.match(html, /href="\/#events"/);
+  const retry = html.match(/<script>(\(function\(\)\{var p=location.*?)<\/script>/s)?.[1];
+  assert.ok(retry, "the retry runs inline, before anything paints");
+  const visit = (pathname) => {
+    let went = null;
+    new Function("location", retry)({ pathname, search: "?a=1", hash: "#b", replace: (url) => { went = url; } });
+    return went;
+  };
+  assert.equal(visit("/events/bitcoin-pizza-purchase/"), "/events/bitcoin-pizza-purchase?a=1#b");
+  assert.equal(visit("/events/no-such-event"), null, "a real miss stays put");
+  assert.equal(visit("/"), null);
+});
+
+test("readers can suggest a correction, with the record filled in", async () => {
+  const html = await (await render("/events/bitcoin-pizza-purchase")).text();
+  const href = html.match(/href="(https:\/\/github\.com\/karask\/bitcoin-history\/issues\/new\?[^"]*)"/)?.[1].replaceAll("&amp;", "&");
+  assert.ok(href);
+  const params = new URL(href).searchParams;
+  assert.equal(params.get("title"), "Correction: 10,000 BTC buys two pizzas");
+  assert.match(params.get("body"), /bitcoin-history\/events\/bitcoin-pizza-purchase\n/);
+  assert.match(await (await render("/")).text(), /Suggest a correction/);
 });

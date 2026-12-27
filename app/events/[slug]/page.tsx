@@ -13,7 +13,8 @@ import { buildPriceChart } from "@/lib/price-chart";
 import { formatGridPrice } from "@/lib/palette";
 import priceContext from "@/content/price-context.json";
 import ExhibitPreview from "./ExhibitPreview";
-import { eventImage, shareMetadata } from "@/lib/share-meta";
+import { absoluteUrl, eventImage, shareMetadata } from "@/lib/share-meta";
+import { correctionUrl } from "@/lib/corrections";
 
 type EventPageProps = { params: Promise<{ slug: string }> };
 
@@ -160,6 +161,7 @@ export default async function EventPage({ params }: EventPageProps) {
         <ol className="source-list">
           {event.sources.map((source) => <li key={source.url}><a href={source.url} target="_blank" rel="noreferrer"><span>{source.title} ↗</span><small>{source.publisher} · {source.type}</small></a></li>)}
         </ol>
+        <p className="suggest-correction">Something wrong or missing? <a href={correctionUrl({ title: event.title, url: absoluteUrl(`/events/${event.slug}`) })} target="_blank" rel="noreferrer">Suggest a correction ↗</a></p>
       </aside>
     </section>
 

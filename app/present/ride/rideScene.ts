@@ -157,11 +157,15 @@ export function createRideScene(canvas: HTMLCanvasElement, track: Track, events:
       desiredLook.set(Math.min(path.length, position.x + extent * .1), position.y - 20, position.z - 100);
     } else if (activeView === "exhibit") {
       const transform = exhibitTransform(currentIndex), focus = transform.origin.clone().add(new THREE.Vector3(0, 10, 0));
-      const r = orbitRadius * (camera.aspect < 1 ? 1.45 : 1);
+      // Upright screens stand back until the exhibit fits across, and taller ones further still,
+      // as far as the ground is kept clear of trees (`inSight` in landscape-layout.ts).
+      const r = orbitRadius * (camera.aspect < 1 ? 1.45 * THREE.MathUtils.clamp(0.587 / camera.aspect, 1, 1.28) : 1);
       desiredPosition.copy(focus).addScaledVector(transform.side, Math.sin(orbitYaw) * r * Math.cos(orbitPitch))
         .addScaledVector(transform.forward, -Math.cos(orbitYaw) * r * Math.cos(orbitPitch)).add(new THREE.Vector3(0, Math.sin(orbitPitch) * r, 0));
       desiredLook.copy(focus);
       if (camera.aspect > 1.3) desiredLook.addScaledVector(transform.side, -5);
+      // The captions sit across the foot of an upright screen, so lift the exhibit above them.
+      if (camera.aspect < 1) desiredLook.y -= r * 0.09;
     } else {
       // Stable vertical seat clearance: the old surface-normal offset jumped
       // sideways/vertically when a compressed price curve changed pitch sharply.

@@ -210,6 +210,16 @@ export const setlists: Setlist[] = [
 
 export const defaultSetlistId = "grand-tour";
 
+/** The "Your Filter" show: anything the archive's filters match, shaped like every other show. */
+export const filteredShow: Pick<Setlist, "limit" | "select"> = { limit: 24, select: () => true };
+
+/** Says how much of the filter the ride covers, so a shortened ride never claims to be all of it. */
+export function filteredTagline(stops: number, matching: number): string {
+  return stops < matching
+    ? `${stops} of the ${matching} events that match your filters: the landmarks first, then the rest spread across the years.`
+    : "Every event that matches the filters you set on the archive.";
+}
+
 const dayOf = (date: string) => Date.parse(`${date}T00:00:00Z`);
 
 /**

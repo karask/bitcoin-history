@@ -7,10 +7,13 @@ The public site is deployed automatically from `main` to
 `https://kkarasavvas.com/bitcoin-history/` by GitHub Actions. `npm run build:pages`
 creates the static export in `dist/client` with the `/bitcoin-history` base path
 used in production. It also normalizes Vinext's asset output for the GitHub
-project-site mount path.
+project-site mount path and writes `sitemap.xml`, which the static export leaves out.
+Search engines read `robots.txt` only from the root of a domain, so submit
+`https://kkarasavvas.com/bitcoin-history/sitemap.xml` to them directly.
 
 Use the GitHub Actions workflow in `.github/workflows/pages.yml` for all
-production releases. OpenAI Pages and OpenAI Sites are retired for this project.
+production releases. It publishes only after `.github/workflows/check.yml` (lint, build
+and `npm test`) passes; the same checks run on every pull request. OpenAI Pages and OpenAI Sites are retired for this project.
 
 ## Run the local ride
 
@@ -35,6 +38,11 @@ brings them back, and keyboard focus keeps them visible.
 - Space plays/pauses. Playback speed affects travel and stop duration. All chapter
   arrows travel along the track; seeking on the bottom timeline teleports to the
   selected event and preserves playback. Initial deep links also position directly.
+- **Captions** play at every stop once the train has stopped: **What happened**, then
+  **Why it matters**, in the record's own words. Each stays for a reading time based on
+  its length (`lib/captions.ts`), and the train leaves after the last one. Wide screens
+  show both and dim the one not being read; small screens show one at a time, with tabs
+  to switch. At normal speed the Grand Tour takes about 11 to 12 minutes.
 - **Read the story & sources** pauses the ride and opens the full sourced record.
 - **Settings** gathers everything else in one sheet: display (3D ride or 2D reader),
   camera, speed, comfort, sound and volume, a postcard of the current stop, fullscreen,
@@ -68,6 +76,11 @@ brings them back, and keyboard focus keeps them visible.
   **Ride to this stop** opens the event's first show at that stop (exiting returns to
   the record), and the other shows that include it are listed. A small log-scale chart
   marks the event on the whole price history.
+- **Ride these results** carries the archive's filters into a ride of up to 24 stops:
+  the landmarks first, then the rest spread across the years. The opening screen says how
+  many events matched when some are left out.
+- **Suggest a correction** on each event page, and under **Method**, opens a prefilled
+  GitHub issue.
 - Every archive page shares one header: **Timeline**, **3D ride**, **Method**.
 
 ### Data and interpretation
@@ -216,7 +229,7 @@ and measures real-time seat alignment and camera motion through the 2017–2018 
 ## Share links and preview images
 
 Link previews (X, Slack, iMessage…) read static tags only, so query strings like
-`/present?setlist=grand-tour&event=<slug>` always show the generic card.
+`/present?setlist=grand-tour&event=<slug>` always show the generic card (`public/og.jpg`).
 
 - Share an event with **`https://kkarasavvas.com/bitcoin-history/present/<slug>`**. That page carries the
   event's own title, summary and image, then opens the presentation at that event

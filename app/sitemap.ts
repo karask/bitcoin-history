@@ -8,7 +8,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   // The bundled data is refreshed together, so its retrieval date is the archive's revision date.
   const archiveUpdated = new Date(`${priceContext.source.retrievedOn}T00:00:00Z`);
   return [
-    { url: base, lastModified: archiveUpdated, changeFrequency: "monthly", priority: 1 },
+    { url: `${base}/`, lastModified: archiveUpdated, changeFrequency: "monthly", priority: 1 },
     { url: `${base}/present`, lastModified: archiveUpdated, changeFrequency: "monthly", priority: 0.8 },
     ...setlists.map((setlist) => ({
       url: `${base}/present?setlist=${setlist.id}`,
