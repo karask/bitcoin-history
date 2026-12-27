@@ -42,8 +42,8 @@ test("the card generator's colours and labels match the site", async () => {
 test("/present carries absolute og:image, twitter:image and og:url", async () => {
   const { status, html } = await render("/present");
   assert.equal(status, 200);
-  assert.equal(meta(html, "og:image"), "https://kkarasavvas.com/bitcoin-history/og.jpg");
-  assert.equal(meta(html, "twitter:image"), "https://kkarasavvas.com/bitcoin-history/og.jpg");
+  assert.equal(meta(html, "og:image"), "https://kkarasavvas.com/bitcoin-history/og.png");
+  assert.equal(meta(html, "twitter:image"), "https://kkarasavvas.com/bitcoin-history/og.png");
   assert.equal(meta(html, "og:url"), "https://kkarasavvas.com/bitcoin-history/present");
   assert.equal(meta(html, "twitter:card"), "summary_large_image");
   assert.ok(meta(html, "og:image:width") && meta(html, "og:image:height"));

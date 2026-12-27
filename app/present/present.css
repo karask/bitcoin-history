@@ -549,12 +549,10 @@
 .presentation-shell.mode-ride .presentation-stage {
   inset: auto auto 108px var(--edge);
   width: min(400px, 32vw);
+  max-height: 46vh;
 }
 
 .presentation-shell.mode-ride .station-panel {
-  /* Between the top bar and the play bar, whatever the captions need. */
-  max-height: calc(100vh - 196px);
-  max-height: calc(100dvh - 196px);
   padding: 18px 20px;
   border-color: var(--hud-line);
   border-radius: 12px;
@@ -567,16 +565,9 @@
 .presentation-shell.mode-ride .scene-kicker span:not(:first-child) { display: none; }
 .presentation-shell.mode-ride .station-panel > time { color: #bad0d5; }
 .presentation-shell.mode-ride .station-panel h1 { margin: 0 0 10px; font-size: clamp(22px, 1.9vw, 30px); letter-spacing: -0.03em; line-height: 1.12; }
+.presentation-shell.mode-ride .scene-summary { color: #d0dde0; font-size: 15px; line-height: 1.5; }
 .presentation-shell.mode-ride .scene-context,
 .presentation-shell.mode-ride .scene-readout { display: none; }
-
-/* Captions: what happened, then why it matters. */
-.presentation-shell .caption-stack { display: grid; gap: 12px; }
-.presentation-shell .ride-caption { margin: 0; color: #d0dde0; font-size: 15px; line-height: 1.5; transition: opacity 500ms ease; }
-.presentation-shell .ride-caption .context-label { display: block; margin-bottom: 6px; text-transform: uppercase; }
-/* While the ride plays, the light follows the caption being read. Paused, all of it is lit. */
-.presentation-shell .is-running .ride-caption:not(.is-active) { opacity: 0.55; }
-.presentation-shell .caption-tabs { display: none; }
 
 .presentation-shell .approach-readout {
   display: flex;
@@ -600,8 +591,6 @@
 }
 
 .presentation-shell.mode-ride .approach-readout { position: absolute; bottom: 0; left: 0; width: max-content; max-width: min(80vw, 760px); }
-
-@keyframes caption-fill { from { transform: scaleX(0); } }
 
 @keyframes approach-pulse {
   0%, 100% { opacity: 0.35; transform: scale(0.85); }
@@ -895,11 +884,9 @@
   /* The HUD collapses to one line under the top bar; the camera choice lives in Settings. */
   .presentation-shell .ride-hud { top: 60px; right: var(--edge); left: var(--edge); width: auto; justify-items: stretch; }
   .presentation-shell .ride-view-picker { display: none; }
-  .presentation-shell .ride-instruments { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 7px 12px; border-radius: 999px; }
+  .presentation-shell .ride-instruments { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 999px; }
   .presentation-shell .ride-status { flex: 1 1 auto; flex-wrap: nowrap; min-width: 0; overflow: hidden; white-space: nowrap; }
   .presentation-shell .ride-status span:last-child { overflow: hidden; text-overflow: ellipsis; color: var(--hud-muted); }
-  .presentation-shell.is-arrived .ride-status i,
-  .presentation-shell.is-arrived .ride-status span:last-child { display: none; }
   .presentation-shell .ride-price { flex: 0 0 auto; margin: 0; white-space: nowrap; }
   .presentation-shell .ride-price strong { font-size: 15px; }
   .presentation-shell .ride-price strong.is-empty { font-size: 13px; }
@@ -910,11 +897,13 @@
   .presentation-shell .orbit-hint { justify-self: center; }
 
   .presentation-shell .presentation-stage { inset: 112px 12px 84px; align-items: flex-end; }
-  .presentation-shell.mode-ride .presentation-stage { inset: auto var(--edge) 80px; width: auto; }
-  .presentation-shell.mode-ride .station-panel { max-height: 56vh; padding: 13px 15px 9px; }
+  .presentation-shell.mode-ride .presentation-stage { inset: auto var(--edge) 80px; width: auto; max-height: 34vh; }
+  .presentation-shell.mode-ride .station-panel { padding: 13px 15px; }
   .presentation-shell.mode-ride .station-panel h1 { margin: 2px 0 0; font-size: 20px; }
-  .presentation-shell.mode-ride .scene-kicker { display: none; }
+  .presentation-shell.mode-ride .scene-kicker,
+  .presentation-shell.mode-ride .scene-summary { display: none; }
   .presentation-shell.mode-ride .station-panel > time { margin: 0; font-size: 11px; }
+  .presentation-shell .read-exhibit { margin-top: 8px; font-size: 14px; }
   .presentation-shell .station-panel { padding: 20px; }
   .presentation-shell .station-panel h1 { font-size: clamp(28px, 9vw, 40px); }
   .presentation-shell .scene-summary { display: -webkit-box; overflow: hidden; font-size: 15px; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
@@ -944,33 +933,8 @@
   .presentation-shell .launch-facts { display: none; }
   .presentation-shell .ride-instruments svg,
   .presentation-shell .ride-chart-labels { display: none; }
+  .presentation-shell.mode-ride .scene-summary { display: none; }
   .presentation-shell .scene-readout { display: none; }
-  .presentation-shell.mode-ride .presentation-stage { bottom: 94px; }
-  .presentation-shell.mode-ride .station-panel { max-height: calc(100vh - 170px); padding: 13px 16px 9px; }
-  .presentation-shell.mode-ride .station-panel h1 { margin: 0; font-size: 20px; }
-  .presentation-shell.mode-ride .station-panel > time { margin: 0; }
-  .presentation-shell.mode-ride .scene-kicker { display: none; }
-}
-
-/* No room for both captions: one at a time, in the same place, with tabs to go back. */
-@media (max-width: 720px), (max-height: 640px) {
-  .presentation-shell .ride-captions { margin-top: 6px; }
-  .presentation-shell .caption-stack { gap: 0; }
-  .presentation-shell .ride-caption { grid-area: 1 / 1; font-size: 15px; line-height: 1.42; }
-  .presentation-shell .ride-caption:not(.is-active) { visibility: hidden; opacity: 0; transition: none; }
-  .presentation-shell .ride-caption .context-label { display: none; }
-  .presentation-shell .caption-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 14px; margin-top: 6px; }
-  .presentation-shell .caption-foot .read-exhibit { min-height: 32px; margin: 0; align-items: center; font-size: 13px; }
-  .presentation-shell .read-more { display: none; }
-  .presentation-shell .caption-tabs { display: flex; gap: 14px; }
-  .presentation-shell .caption-tabs button { position: relative; min-height: 32px; padding: 0 0 4px; border: 0; background: none; color: var(--hud-muted); font: 500 12px var(--sans), sans-serif; cursor: pointer; }
-  .presentation-shell .caption-tabs button[aria-pressed="true"] { color: var(--hud-text); }
-  .presentation-shell .caption-tabs button::after,
-  .presentation-shell .caption-tabs i { position: absolute; right: 0; bottom: 2px; left: 0; height: 2px; border-radius: 2px; background: #ffffff2e; content: ""; }
-  .presentation-shell .caption-tabs i { z-index: 1; background: var(--scene-accent); transform: scaleX(0); transform-origin: left; }
-  .presentation-shell .caption-tabs .is-read i,
-  .presentation-shell .caption-tabs [aria-pressed="true"] i { transform: none; }
-  .presentation-shell .is-running .caption-tabs [aria-pressed="true"] i { animation: caption-fill var(--caption-ms) linear; }
 }
 
 @media (prefers-reduced-motion: reduce) {
