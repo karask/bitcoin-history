@@ -884,9 +884,11 @@
   /* The HUD collapses to one line under the top bar; the camera choice lives in Settings. */
   .presentation-shell .ride-hud { top: 60px; right: var(--edge); left: var(--edge); width: auto; justify-items: stretch; }
   .presentation-shell .ride-view-picker { display: none; }
-  .presentation-shell .ride-instruments { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 999px; }
+  .presentation-shell .ride-instruments { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 7px 12px; border-radius: 999px; }
   .presentation-shell .ride-status { flex: 1 1 auto; flex-wrap: nowrap; min-width: 0; overflow: hidden; white-space: nowrap; }
   .presentation-shell .ride-status span:last-child { overflow: hidden; text-overflow: ellipsis; color: var(--hud-muted); }
+  .presentation-shell.is-arrived .ride-status i,
+  .presentation-shell.is-arrived .ride-status span:last-child { display: none; }
   .presentation-shell .ride-price { flex: 0 0 auto; margin: 0; white-space: nowrap; }
   .presentation-shell .ride-price strong { font-size: 15px; }
   .presentation-shell .ride-price strong.is-empty { font-size: 13px; }
