@@ -6362,10 +6362,10 @@
     "slug": "bybit-exchange-theft",
     "date": "2025-02-21",
     "precision": "day",
-    "title": "Bybit loses about $1.5 billion in the largest crypto theft on record",
-    "summary": "Attackers redirected a routine cold-to-hot wallet transfer, taking the largest single haul in the industry's history.",
+    "title": "Bybit loses about $1.5 billion, the largest crypto theft at the time",
+    "summary": "Attackers redirected a routine cold-to-hot wallet transfer, taking the largest single haul the industry had seen.",
     "details": "The compromise reached a developer machine at the multi-signature wallet provider Safe, letting the attackers present a malicious transaction that looked legitimate to signers. The FBI attributed the theft to North Korea's Lazarus Group, and the proceeds were laundered within days.",
-    "whyItMatters": "The largest theft in the market's history came through the signing workflow rather than the chain, and funded a sanctioned state weapons programme.",
+    "whyItMatters": "What was then the largest theft in the market's history came through the signing workflow rather than the chain, and funded a sanctioned state weapons programme. Binance's loss in October 2026 was four times its size.",
     "category": "crisis",
     "categories": [
       "crisis",
