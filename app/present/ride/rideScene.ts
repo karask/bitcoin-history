@@ -5,13 +5,14 @@ import { advanceRide, createRidePath, type RideTelemetry, type RideView, type V3
 import { createRideCameraMotion, exhibitTransitionSeconds, comfortableSeatDirection } from "@/lib/ride-camera";
 import { categoryColors } from "@/lib/palette";
 import { buildExhibit, type Exhibit } from "./exhibits";
-import { createAtmosphere, createAtmosphereUniforms } from "./atmosphere";
+import { createAtmosphere, createAtmosphereUniforms, DRAW_ORDER } from "./atmosphere";
 import { createCart } from "./cart";
 import { createFinish } from "./finish";
 import { createLandscape } from "./landscape";
 import { createRailway } from "./railway";
 import { createInstanceCuller } from "./instance-culling";
 import { createRenderDemand } from "./render-demand";
+import { skipUnlitLamps } from "./lamp-reach";
 
 export type RideScene = {
   draw: (time: number) => void;
@@ -33,20 +34,27 @@ export type RideScene = {
   debug: () => { distance: number; targetDistance: number; camera: number[]; rotation: number[]; seat: number[]; transitioning: boolean };
 };
 
+/** Frames between shadow refreshes. A shadow stays where it fell on the ground, so only the slow sway of leaves can lag. */
+const SHADOW_EVERY = { riding: 3, stopped: 2 };
+/** Still time at a stop, after the camera has come to rest too, before the next exhibits are built. */
+const SETTLE_SECONDS = 0.3;
+
 export function createRideScene(canvas: HTMLCanvasElement, track: Track, events: PresentationEvent[], options: {
   onArrive: () => void; comfort: boolean; reducedMotion: boolean; quality: number;
 }): RideScene {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: true });
+  skipUnlitLamps();
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = options.quality > 0.7;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(65, 1, 0.15, 24000);
   const path = createRidePath(track, sampleTrack);
   const air = createAtmosphereUniforms(), atmosphere = createAtmosphere(renderer, scene, air), { mood, sun } = atmosphere;
   const shadowReach = 112;
   sun.castShadow = true; sun.shadow.mapSize.setScalar(options.quality > 0.7 ? 2048 : 1024);
-  Object.assign(sun.shadow.camera, { left: -shadowReach, right: shadowReach, top: shadowReach, bottom: -shadowReach, near: 10, far: 420 });
+  Object.assign(sun.shadow.camera, { left: -shadowReach, right: shadowReach, top: shadowReach, bottom: -shadowReach, near: 10, far: 420 }); sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06;
   // A fixed light count for all exhibits: two museum lamps move from stop to stop, so
   // metal, wood and paper keep their character without recompiling shaders at stations.
@@ -61,6 +69,7 @@ export function createRideScene(canvas: HTMLCanvasElement, track: Track, events:
   const renderDemand = createRenderDemand();
   const v = (p: V3) => new THREE.Vector3(p.x, p.y, p.z);
   const cart = createCart(); camera.add(cart.group); scene.add(camera);
+  cart.group.traverse(o => { if (o instanceof THREE.Mesh && !(o.material as THREE.Material).transparent) o.renderOrder = DRAW_ORDER.cart; });
 
   const resident = new Map<number, Exhibit>();
   const exhibitTimes = new WeakMap<Exhibit, number>();
@@ -73,15 +82,25 @@ export function createRideScene(canvas: HTMLCanvasElement, track: Track, events:
   });
   const exhibitTransform = (index: number) => exhibitTransforms[index];
   const stationDistances = track.stations.map(station => path.distanceAt(station.u));
-  const ensureExhibits = (index: number) => {
-    const wanted = new Set([index - 1, index, index + 1].filter(i => i >= 0 && i < events.length));
+  /** Returns true once every exhibit asked for is in place. */
+  const ensureExhibits = (index: number, neighbours: boolean) => {
+    const wanted = new Set((neighbours ? [index - 1, index, index + 1] : [index]).filter(i => i >= 0 && i < events.length));
+    // The stop being left stays until the train has arrived and settled at the next one.
+    if (!neighbours) for (const i of resident.keys()) if (Math.abs(i - index) <= 2) wanted.add(i);
     for (const [i, exhibit] of resident) if (!wanted.has(i)) { scene.remove(exhibit.group); exhibit.dispose(); resident.delete(i); }
     for (const i of wanted) {
       if (resident.has(i)) continue;
       const exhibit = buildExhibit(events[i], new THREE.Color(categoryColors[events[i].category]).getHex());
       const transform = exhibitTransform(i); exhibit.group.position.copy(transform.origin); exhibit.group.quaternion.copy(transform.rotation);
-      scene.add(exhibit.group); resident.set(i, exhibit);
+      scene.add(exhibit.group); resident.set(i, exhibit); renderDemand.invalidate();
+      // Send its lettering and pictures to the graphics card now, not when it first comes into view.
+      exhibit.group.traverse(o => {
+        if (!(o instanceof THREE.Mesh)) return;
+        for (const material of [o.material].flat() as THREE.MeshStandardMaterial[]) for (const map of [material.map, material.normalMap, material.roughnessMap, material.emissiveMap, material.bumpMap]) if (map) renderer.initTexture(map);
+      });
+      if (neighbours && ready) return false; // One each frame.
     }
+    return true;
   };
 
   let currentIndex = 0, cameraU = track.stations[0]?.u ?? 0;
@@ -89,11 +108,12 @@ export function createRideScene(canvas: HTMLCanvasElement, track: Track, events:
   let arrived = true, playing = false, paused = false, speed = 1, comfort = options.comfort;
   let departureHold = 0, lastAcceleration = 0;
   let view: RideView = "exhibit", previousTime = 0, elapsed = 0, frameMean = 16, quality = options.quality;
-  let orbitYaw = -0.35, orbitPitch = 0.19, orbitRadius = 55, roll = 0, ready = false, residentIndex = -1, preparedIndex = -1;
+  let orbitYaw = -0.35, orbitPitch = 0.19, orbitRadius = 55, roll = 0, ready = false, residentIndex = -1, preparedIndex = -1, neighboursIndex = -1, settled = 0;
   // Only the full-quality tier pays for the finishing pass.
   let finish = quality > 0.9 ? createFinish(renderer) : null;
   const desiredPosition = new THREE.Vector3(), desiredLook = new THREE.Vector3();
   const shadowCentre = new THREE.Vector3(), shadowRight = new THREE.Vector3(), shadowUp = new THREE.Vector3();
+  const shadowDrawnAt = new THREE.Vector3(Infinity, 0, 0); let shadowAge = 0;
   const aim = new THREE.Object3D(), cameraMotion = createRideCameraMotion(camera);
   const telemetry = (): RideTelemetry => {
     const p = sampleTrack(track, cameraU);
@@ -113,14 +133,16 @@ export function createRideScene(canvas: HTMLCanvasElement, track: Track, events:
   const draw = (time: number) => {
     // Resizing clears the picture, so a drop in quality waits for the frame that repaints it.
     if (resized) { resized = false; resize(); }
-    // Prepare the destination and neighbours at the chapter/departure boundary.
-    // Never build a detailed miniature when the moving train crosses the
-    // halfway point between stations: that used to introduce mid-ride hitches.
-    if (preparedIndex !== currentIndex) { ensureExhibits(currentIndex); preparedIndex = currentIndex; }
+    // Building a detailed miniature takes long enough to drop frames, so it never happens
+    // while the train moves. The neighbours are built during the quiet moment at a stop, which
+    // leaves the usual next destination ready before departure; only a jump builds at once.
+    if (preparedIndex !== currentIndex) { ensureExhibits(currentIndex, !ready); preparedIndex = currentIndex; if (!ready) neighboursIndex = currentIndex; }
+    if (neighboursIndex !== currentIndex && arrived && settled > SETTLE_SECONDS) { if (ensureExhibits(currentIndex, true)) neighboursIndex = currentIndex; }
     const rawDelta = previousTime ? time - previousTime : 16; previousTime = time;
     // Cap a tab-resume gap, but never exclude sustained sub-5-FPS frames.
     frameMean = frameMean * 0.97 + Math.min(rawDelta, 500) * 0.03;
     const dt = Math.min(rawDelta / 1000, 0.06); if (!paused && !options.reducedMotion) elapsed += dt;
+    settled = arrived && !cameraMotion.isTransitioning() ? settled + dt : 0;
     if (!paused) departureHold = Math.max(0, departureHold - dt);
     if (!arrived && departureHold === 0) {
       const previousVelocity = velocity;
@@ -198,21 +220,26 @@ export function createRideScene(canvas: HTMLCanvasElement, track: Track, events:
     ready = true;
     if (!renderDemand.needsFrame(camera, elapsed)) return;
     cameraFrustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
-    sun.shadow.updateMatrices(sun);
+    const shadows = renderer.shadowMap.enabled && (++shadowAge >= (arrived ? SHADOW_EVERY.stopped : SHADOW_EVERY.riding)
+      || shadowCentre.distanceToSquared(shadowDrawnAt) > 144);
+    if (shadows) {
+      shadowAge = 0; shadowDrawnAt.copy(shadowCentre); renderer.shadowMap.needsUpdate = true;
+      sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
+      sun.shadow.updateMatrices(sun);
+    }
     // Preserve off-camera trees/supports that still cast a visible shadow.
-    instances.update(cameraFrustum, renderer.shadowMap.enabled ? sun.shadow.getFrustum() : undefined);
+    instances.update(cameraFrustum, shadows ? sun.shadow.getFrustum() : undefined);
     if (finish) finish.render(scene, camera, mood.direction, mood.night); else renderer.render(scene, camera);
   };
   return {
     draw, resize, telemetry, hasArrived: () => arrived, frameTime: () => frameMean,
-    resetClock: () => { previousTime = 0; frameMean = 16; },
+    resetClock: () => { previousTime = 0; frameMean = 16; renderDemand.invalidate(); },
     debug: () => ({ distance, targetDistance, camera: camera.position.toArray(), rotation: camera.quaternion.toArray(),
       seat: v(path.point(cameraU)).add(new THREE.Vector3(0, 2.9, 0)).toArray(), transitioning: cameraMotion.isTransitioning() }),
     setStation: (index, teleport = false) => {
       const next = THREE.MathUtils.clamp(index, 0, events.length - 1);
       if (next === currentIndex && !teleport) return;
-      renderDemand.invalidate();
+      renderDemand.invalidate(); shadowAge = Infinity;
       departureHold = arrived && view === "exhibit" ? exhibitTransitionSeconds(comfort) + 0.1 : 0;
       if (arrived) velocity = 0;
       currentIndex = next; targetDistance = path.distanceAt(track.stations[next].u); arrived = false; paused = false;
@@ -227,7 +254,7 @@ export function createRideScene(canvas: HTMLCanvasElement, track: Track, events:
     },
     setPlayback: (value, multiplier) => { if (playing !== value) paused = !value; playing = value; speed = multiplier; },
     setComfort: value => { comfort = value; },
-    setView: value => { if (view !== value) renderDemand.invalidate(); view = value; },
+    setView: value => { if (view !== value) { renderDemand.invalidate(); shadowAge = Infinity; } view = value; },
     orbit: (dx, dy) => { orbitYaw = THREE.MathUtils.clamp(orbitYaw - dx * 0.007, -1.3, 1.3); orbitPitch = THREE.MathUtils.clamp(orbitPitch + dy * 0.005, 0.03, 0.95); },
     zoom: delta => { orbitRadius = THREE.MathUtils.clamp(orbitRadius + delta * 0.04, 28, 95); },
     finished: () => finish !== null,

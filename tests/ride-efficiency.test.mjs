@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as T from "three";
 import { createInstanceCuller, freezeStaticTransforms } from "../app/present/ride/instance-culling.ts";
+import { skipUnlitLamps } from "../app/present/ride/lamp-reach.ts";
 import { createRenderDemand } from "../app/present/ride/render-demand.ts";
 
 const frustum = camera => {
@@ -77,9 +78,13 @@ test("all camera/shadow-intersecting instances survive repeated viewpoint change
   const culler = createInstanceCuller([{ mesh, bounds }]);
   for (let i = 0; i < 24; i++) {
     const a = i / 24 * Math.PI * 2, camera = view(Math.sin(a) * 40, Math.cos(a) * 40, 0, 0), shadow = view(30, 50, 0, 0);
-    const expected = original.map((matrix, id) => ({ id, sphere: bounds.clone().applyMatrix4(matrix) }))
-      .filter(({ sphere }) => camera.intersectsSphere(sphere) || shadow.intersectsSphere(sphere)).map(({ id }) => id);
+    const placed = original.map((matrix, id) => ({ id, sphere: bounds.clone().applyMatrix4(matrix) }));
+    const seen = placed.filter(({ sphere }) => camera.intersectsSphere(sphere));
+    const cast = placed.filter(({ sphere }) => !camera.intersectsSphere(sphere) && shadow.intersectsSphere(sphere));
+    const expected = [...seen, ...cast].map(({ id }) => id);
     culler.update(camera, shadow); assert.equal(mesh.count, expected.length);
+    mesh.onBeforeRender(); assert.equal(mesh.count, seen.length, "the picture skips instances that only cast shadows");
+    mesh.onBeforeShadow(); assert.equal(mesh.count, expected.length, "the shadow pass draws them all");
     expected.forEach((id, slot) => {
       const actual = new T.Matrix4(); mesh.getMatrixAt(slot, actual);
       for (let j = 0; j < 16; j++) assert.ok(Math.abs(actual.elements[j] - original[id].elements[j]) < 1e-5);
@@ -87,6 +92,17 @@ test("all camera/shadow-intersecting instances survive repeated viewpoint change
     });
   }
   mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose();
+});
+
+test("lamps are skipped only where they add nothing, and the sun never is", () => {
+  const before = T.ShaderChunk.lights_fragment_begin;
+  skipUnlitLamps(); skipUnlitLamps();
+  const after = T.ShaderChunk.lights_fragment_begin, guard = "if ( directLight.visible ) ";
+  assert.equal(after.split(guard).length - 1, 2, "exactly the point and spot lamps are guarded");
+  assert.equal(after.replaceAll(guard, ""), before);
+  assert.ok(after.lastIndexOf(guard) < after.indexOf("NUM_DIR_LIGHTS > 0"));
+  // The guard relies on Three marking a lamp invisible only when its light is exactly zero.
+  assert.match(T.ShaderChunk.lights_pars_begin, /light\.visible = \( light\.color != vec3\( 0\.0 \) \)/);
 });
 
 test("static matrix freezing preserves placement and leaves animated descendants live", () => {

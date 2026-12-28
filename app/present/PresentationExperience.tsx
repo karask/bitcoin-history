@@ -19,9 +19,9 @@ import { usePrefersReducedMotion } from "./usePrefersReducedMotion";
 import priceContext from "@/content/price-context.json";
 import { formatDailyPrice } from "@/lib/prices";
 import RailMode from "./RailMode";
-import RideHUD from "./ride/RideHUD";
+import RideHUD, { createTelemetryStore } from "./ride/RideHUD";
 import RideSettings from "./RideSettings";
-import type { RideTelemetry, RideView } from "@/lib/ride-path";
+import type { RideView } from "@/lib/ride-path";
 import { sitePath } from "@/lib/site-path";
 import { matchesPlace } from "@/lib/places";
 
@@ -79,7 +79,7 @@ export default function PresentationExperience({
   const [idle, setIdle] = useState(false);
   const settingsButtonRef = useRef<HTMLButtonElement>(null);
   const [rideView, setRideView] = useState<RideView>("exhibit");
-  const [telemetry, setTelemetry] = useState<RideTelemetry | null>(null);
+  const [telemetryStore] = useState(createTelemetryStore);
   const [journey, setJourney] = useState(() => ({ events: initialEvents, returnHref: initialReturnHref,
     setlistId: initialSetlistId, setlistTitle: initialSetlistTitle, setlistKicker: initialSetlistKicker, setlistTagline: initialSetlistTagline }));
   const { events, returnHref, setlistId, setlistTitle, setlistKicker, setlistTagline } = journey;
@@ -462,7 +462,7 @@ export default function PresentationExperience({
             playing={playing}
             speed={speed}
             view={rideView}
-            onTelemetry={setTelemetry}
+            onTelemetry={telemetryStore.set}
             onArrive={onArrive}
             onFallback={onFallback}
             onMotion={onMotion}
@@ -552,7 +552,7 @@ export default function PresentationExperience({
             </p>
           </header>
 
-          {mode === "ride" && <RideHUD track={track} telemetry={telemetry} view={rideView} onView={setRideView} event={currentEvent} />}
+          {mode === "ride" && <RideHUD track={track} telemetryStore={telemetryStore} view={rideView} onView={setRideView} event={currentEvent} />}
           {rideUnavailable && <p className="ride-fallback" role="status">3D is unavailable on this device. Reader shows the 2D chart and historical records.</p>}
 
           <main className="presentation-stage">

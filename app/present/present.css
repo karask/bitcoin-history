@@ -877,6 +877,15 @@
   .presentation-shell .setlist-picker ul { padding-right: 18px; }
   .presentation-shell .setlist-picker a { width: 180px; }
 
+  /* Blurring what is behind a panel means blurring the moving ride again on every frame, which
+     costs a phone a good part of its frame time. These panels are nearly solid: close the gap instead. */
+  .presentation-shell.mode-ride { --hud-bg: #07141de8; }
+  .presentation-shell.mode-ride .exit-button,
+  .presentation-shell.mode-ride .chapter-readout,
+  .presentation-shell.mode-ride .ride-instruments,
+  .presentation-shell.mode-ride .station-panel,
+  .presentation-shell.mode-ride .presentation-controls { backdrop-filter: none; }
+
   .presentation-shell .exit-button span:last-child { display: none; }
   .presentation-shell .exit-button { width: 40px; padding: 0; justify-content: center; }
   .presentation-shell .chapter-readout { padding: 8px 12px; }
