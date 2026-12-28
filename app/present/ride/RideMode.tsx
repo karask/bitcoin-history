@@ -51,6 +51,11 @@ export default function RideMode({
     let lastSeekVersion = seekVersion;
     let slowSince = 0;
     let lastTelemetry = 0;
+    // `?fps` in the address shows the real frame rate, to judge the ride on a visitor's own machine.
+    const readout = new URLSearchParams(window.location.search).has("fps") ? document.createElement("output") : null;
+    const recent: number[] = [];
+    let shownAt = 0;
+    if (readout) { readout.className = "ride-fps"; canvas.after(readout); }
 
     try {
       scene = createRideScene(
@@ -95,6 +100,15 @@ export default function RideMode({
         lastTelemetry = time;
       }
 
+      if (readout) {
+        recent.push(time);
+        if (time - shownAt > 1000 && recent.length > 1) {
+          const gaps = recent.slice(1).map((t, i) => t - recent[i]);
+          readout.textContent = `${Math.round(1000 * gaps.length / (time - recent[0]))} fps · longest ${Math.round(Math.max(...gaps))} ms · ${scene.detail()}`;
+          recent.splice(0, recent.length - 1); shownAt = time;
+        }
+      }
+
       // Watchdog: a ride that cannot hold a usable frame rate is worse than the rail.
       const mean = scene.frameTime();
       const limit = scene.finished() ? UNEVEN_FRAME_MS : SLOW_FRAME_MS;
@@ -116,7 +130,7 @@ export default function RideMode({
     frame = window.requestAnimationFrame(loop);
     const onVisibilityChange = () => {
       window.cancelAnimationFrame(frame);
-      slowSince = 0; scene?.resetClock();
+      slowSince = 0; recent.length = 0; scene?.resetClock();
       if (!document.hidden && !disposed) frame = window.requestAnimationFrame(loop);
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
@@ -153,6 +167,7 @@ export default function RideMode({
 
     return () => {
       disposed = true;
+      readout?.remove();
       window.cancelAnimationFrame(frame);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       observer.disconnect();

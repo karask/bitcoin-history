@@ -29,6 +29,8 @@ export type RideScene = {
   /** Whether the finishing pass (soft contact shade, bloom and grade) is running. */
   finished: () => boolean;
   lowerQuality: () => boolean;
+  /** Current detail settings, for the `?fps` readout. */
+  detail: () => string;
   telemetry: () => RideTelemetry;
   hasArrived: () => boolean;
   debug: () => { distance: number; targetDistance: number; camera: number[]; rotation: number[]; seat: number[]; transitioning: boolean };
@@ -43,7 +45,11 @@ export function createRideScene(canvas: HTMLCanvasElement, track: Track, events:
   onArrive: () => void; comfort: boolean; reducedMotion: boolean; quality: number;
 }): RideScene {
   skipUnlitLamps();
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  // With the finishing pass the scene is smoothed in its own target, and a second multisampled
+  // canvas would only cost memory traffic, which integrated graphics have least of.
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: options.quality <= 0.9, powerPreference: "high-performance" });
+  // Asking each material program for its error log makes the browser wait for it to finish compiling.
+  renderer.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = options.quality > 0.7;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -98,6 +104,7 @@ export function createRideScene(canvas: HTMLCanvasElement, track: Track, events:
         if (!(o instanceof THREE.Mesh)) return;
         for (const material of [o.material].flat() as THREE.MeshStandardMaterial[]) for (const map of [material.map, material.normalMap, material.roughnessMap, material.emissiveMap, material.bumpMap]) if (map) renderer.initTexture(map);
       });
+      if (warmed) warm(exhibit.group);
       if (neighbours && ready) return false; // One each frame.
     }
     return true;
@@ -110,7 +117,17 @@ export function createRideScene(canvas: HTMLCanvasElement, track: Track, events:
   let view: RideView = "exhibit", previousTime = 0, elapsed = 0, frameMean = 16, quality = options.quality;
   let orbitYaw = -0.35, orbitPitch = 0.19, orbitRadius = 55, roll = 0, ready = false, residentIndex = -1, preparedIndex = -1, neighboursIndex = -1, settled = 0;
   // Only the full-quality tier pays for the finishing pass.
-  let finish = quality > 0.9 ? createFinish(renderer) : null;
+  const finish = quality > 0.9 ? createFinish(renderer) : null;
+  /** Highest pixel ratio in use; the first thing a struggling computer gives up a little of. */
+  let sharpness = 1.5, effects = true, warmed = false;
+  /**
+   * Compiles every material now, including those not yet in view.
+   * Otherwise each one compiles when it first appears and the ride stops dead until it is done.
+   */
+  const warm = (subject: THREE.Object3D) => {
+    const previous = renderer.getRenderTarget();
+    renderer.setRenderTarget(finish?.frame ?? null); renderer.compile(subject, camera, scene); renderer.setRenderTarget(previous);
+  };
   const desiredPosition = new THREE.Vector3(), desiredLook = new THREE.Vector3();
   const shadowCentre = new THREE.Vector3(), shadowRight = new THREE.Vector3(), shadowUp = new THREE.Vector3();
   const shadowDrawnAt = new THREE.Vector3(Infinity, 0, 0); let shadowAge = 0;
@@ -123,7 +140,7 @@ export function createRideScene(canvas: HTMLCanvasElement, track: Track, events:
   const resize = () => {
     const bounds = canvas.getBoundingClientRect(); const width = Math.max(1, bounds.width), height = Math.max(1, bounds.height);
     // Very large windows stop at six million pixels: beyond that the memory and time cost more than the sharpness shows.
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality > 0.7 ? 1.5 : quality > 0.4 ? 0.8 : 0.6, Math.sqrt(6e6 / (width * height))));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality > 0.7 ? sharpness : quality > 0.4 ? 0.8 : 0.6, Math.sqrt(6e6 / (width * height))));
     renderer.setSize(width, height, false); camera.aspect = width / height; camera.updateProjectionMatrix();
     finish?.setSize(canvas.width, canvas.height);
     renderDemand.invalidate();
@@ -220,7 +237,7 @@ export function createRideScene(canvas: HTMLCanvasElement, track: Track, events:
     ready = true;
     if (!renderDemand.needsFrame(camera, elapsed)) return;
     cameraFrustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    const shadows = renderer.shadowMap.enabled && (++shadowAge >= (arrived ? SHADOW_EVERY.stopped : SHADOW_EVERY.riding)
+    const shadows = renderer.shadowMap.enabled && quality > 0.7 && (++shadowAge >= (arrived ? SHADOW_EVERY.stopped : SHADOW_EVERY.riding)
       || shadowCentre.distanceToSquared(shadowDrawnAt) > 144);
     if (shadows) {
       shadowAge = 0; shadowDrawnAt.copy(shadowCentre); renderer.shadowMap.needsUpdate = true;
@@ -229,7 +246,8 @@ export function createRideScene(canvas: HTMLCanvasElement, track: Track, events:
     }
     // Preserve off-camera trees/supports that still cast a visible shadow.
     instances.update(cameraFrustum, shadows ? sun.shadow.getFrustum() : undefined);
-    if (finish) finish.render(scene, camera, mood.direction, mood.night); else renderer.render(scene, camera);
+    if (!warmed) { warmed = true; warm(scene); }
+    if (finish) finish.render(scene, camera, mood.direction, mood.night, effects); else renderer.render(scene, camera);
   };
   return {
     draw, resize, telemetry, hasArrived: () => arrived, frameTime: () => frameMean,
@@ -257,12 +275,19 @@ export function createRideScene(canvas: HTMLCanvasElement, track: Track, events:
     setView: value => { if (view !== value) { renderDemand.invalidate(); shadowAge = Infinity; } view = value; },
     orbit: (dx, dy) => { orbitYaw = THREE.MathUtils.clamp(orbitYaw - dx * 0.007, -1.3, 1.3); orbitPitch = THREE.MathUtils.clamp(orbitPitch + dy * 0.005, 0.03, 0.95); },
     zoom: delta => { orbitRadius = THREE.MathUtils.clamp(orbitRadius + delta * 0.04, 28, 95); },
-    finished: () => finish !== null,
+    detail: () => `${canvas.width}×${canvas.height} · quality ${quality}${effects && finish ? " · effects" : ""}${renderer.shadowMap.enabled && quality > 0.7 ? " · shadows" : ""}`,
+    finished: () => finish !== null && effects,
     lowerQuality: () => {
       if (quality <= 0.35) return false;
-      // First give up the finishing pass, then shadows and detail, then resolution.
-      quality = quality > 0.9 ? 0.8 : quality > 0.55 ? 0.55 : 0.35;
-      finish?.dispose(); finish = null; renderer.shadowMap.enabled = quality > 0.7; resized = true; return true;
+      // First give up a little sharpness, then the finishing effects, then shadows and detail, then resolution.
+      // Materials must not recompile in one go here: a freeze would read as another slow spell and lower quality again.
+      if (finish && effects) {
+        if (sharpness > 1.2 && renderer.getPixelRatio() > 1.2) { sharpness = 1.2; resized = true; }
+        else { effects = false; quality = 0.8; renderDemand.invalidate(); }
+        return true;
+      }
+      quality = quality > 0.55 ? 0.55 : 0.35;
+      resized = true; return true;
     },
     dispose: () => {
       for (const exhibit of resident.values()) exhibit.dispose(); resident.clear();

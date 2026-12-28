@@ -113,6 +113,9 @@ export function createFinish(renderer: T.WebGLRenderer) {
   const small = () => new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
   const contactRaw = small(), contact = small(), shafts = color();
   const down = Array.from({ length: 6 }, () => color()), up = Array.from({ length: 5 }, () => color());
+  // Stand-ins for the effects when they are switched off: full light, no glow.
+  const plain = (value: number) => { const t = new T.DataTexture(new Uint8Array([value, value, value, 255]), 1, 1); t.needsUpdate = true; return t; };
+  const white = plain(255), black = plain(0);
   const targets = [frame, contactRaw, contact, shafts, ...down, ...up];
   const lens = { value: new T.Vector2() }, full = { value: new T.Vector2(1, 1) }, near = { value: .1 }, far = { value: 1000 }, depth = { value: frame.depthTexture };
   const pass = (fragmentShader: string, uniforms: Record<string, T.IUniform>) => new T.ShaderMaterial({ vertexShader: vertex, fragmentShader, depthTest: false, depthWrite: false, uniforms: { texel: { value: new T.Vector2() }, source: { value: null }, ...uniforms } });
@@ -137,16 +140,24 @@ export function createFinish(renderer: T.WebGLRenderer) {
     quad.material = material; renderer.setRenderTarget(target); renderer.render(stage, flat);
   };
   return {
+    /** Where the scene itself is drawn. */
+    frame,
     setSize(width: number, height: number) {
       frame.setSize(width, height); full.value.set(width, height); finish.uniforms.size.value.set(width, height); shaftPass.uniforms.aspect.value = width / height;
       let w = Math.max(1, width >> 1), h = Math.max(1, height >> 1);
       contactRaw.setSize(w, h); contact.setSize(w, h);
       down.forEach((target, i) => { target.setSize(w, h); up[i]?.setSize(w, h); if (i === 1) shafts.setSize(w, h); w = Math.max(1, w >> 1); h = Math.max(1, h >> 1); });
     },
-    render(scene: T.Scene, camera: T.PerspectiveCamera, sun: T.Vector3, night: number) {
+    /** `effects` off keeps the same materials, edges and print grade, and only leaves out contact shade, bloom and shafts. */
+    render(scene: T.Scene, camera: T.PerspectiveCamera, sun: T.Vector3, night: number, effects = true) {
       renderer.setRenderTarget(frame); renderer.render(scene, camera);
       // The finishing quads must neither redraw the shadow map nor clear each other.
       const shadows = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
+      finish.uniforms.contact.value = effects ? contact.texture : white; finish.uniforms.bloom.value = effects ? up[0].texture : black;
+      if (!effects) {
+        finish.uniforms.shaftStrength.value = 0; finish.uniforms.night.value = night;
+        run(finish, frame.texture, null); renderer.shadowMap.autoUpdate = shadows; return;
+      }
       const tan = Math.tan(camera.fov * Math.PI / 360); lens.value.set(tan * camera.aspect, tan); near.value = camera.near; far.value = camera.far;
       run(contactPass, null, contactRaw);
       run(contactBlur, contactRaw.texture, contact);
@@ -167,7 +178,7 @@ export function createFinish(renderer: T.WebGLRenderer) {
       run(finish, frame.texture, null);
       renderer.shadowMap.autoUpdate = shadows;
     },
-    dispose() { targets.forEach(t => t.dispose()); frame.depthTexture?.dispose(); passes.forEach(p => p.dispose()); triangle.dispose(); },
+    dispose() { targets.forEach(t => t.dispose()); white.dispose(); black.dispose(); frame.depthTexture?.dispose(); passes.forEach(p => p.dispose()); triangle.dispose(); },
   };
 }
 export type Finish = NonNullable<ReturnType<typeof createFinish>>;

@@ -317,14 +317,19 @@ export function createLandscape(path: LandscapePath, track: Track, air = createA
   // Actual instance batches, grouped spatially for frustum and distance culling.
   const dummy = new T.Object3D(), tint = new T.Color();
   const contactTransforms = new Map<Chunk, T.Matrix4[]>();
-  for (const chunk of chunks) for (const [name, placements] of chunk.placements) {
+  // Trees choose their detail and shadows in half-chunk groups, so fewer far ones are drawn in
+  // full. They are drawn in riding order, nearest first, so hidden leaves are mostly skipped.
+  const batches = chunks.flatMap(chunk => [...chunk.placements].flatMap(([name, placements]) => distantModels.has(name)
+    ? [-1, 1].map(half => ({ chunk, name, x: chunk.x + half * chunkSize / 4, placements: placements.filter(p => (p.x < chunk.x ? -1 : 1) === half).sort((a, b) => a.x - b.x) }))
+    : [{ chunk, name, x: chunk.x, placements }])).filter(batch => batch.placements.length > 0);
+  for (const { chunk, name, x, placements } of batches) {
     const geo = models.get(name)!;
     const instances = new T.InstancedMesh(geo, distantModels.has(name) ? treeMat : sculptureMat, placements.length);
     instances.castShadow = !["grass", "flowers", "reeds", "fern"].includes(name); instances.receiveShadow = true;
     placements.forEach((p, i) => { dummy.position.set(p.x, p.y, p.z); dummy.rotation.set(0, p.yaw, 0); dummy.scale.setScalar(p.scale); dummy.updateMatrix(); instances.setMatrixAt(i, dummy.matrix); instances.setColorAt(i, tint.setRGB(p.tint, p.tint, p.tint)); });
     instances.instanceMatrix.needsUpdate = true; instances.computeBoundingSphere();
     (["grass", "flowers", "reeds", "fern"].includes(name) ? chunk.detail : chunk.group).add(instances);
-    if (distantModels.has(name)) treeBatches.push({ x: chunk.x, mesh: instances, near: geo, far: distantModels.get(name)! });
+    if (distantModels.has(name)) treeBatches.push({ x, mesh: instances, near: geo, far: distantModels.get(name)! });
     if (name === "boat" || name === "sailboat") {
       boatBatches.push({ x: chunk.x, mesh: instances, placements });
       // Rocking/bobbing can extend beyond the initial, static bounding sphere.
@@ -372,8 +377,8 @@ export function createLandscape(path: LandscapePath, track: Track, air = createA
       for (const chunk of chunks) { chunk.group.visible = Math.abs(chunk.x - x) < range; chunk.detail.visible = quality > .4 && Math.abs(chunk.x - x) < 750; }
       for (const trees of treeBatches) {
         const distance = Math.abs(trees.x - x);
-        trees.mesh.geometry = distance < (quality > .7 ? 520 : 300) && !overview ? trees.near : trees.far;
-        trees.mesh.castShadow = distance < 460 && quality > .7;
+        trees.mesh.geometry = distance < (quality > .7 ? 420 : 200) && !overview ? trees.near : trees.far;
+        trees.mesh.castShadow = distance < 360 && quality > .7;
       }
       for (const animation of animations) if (Math.abs(animation.x - x) < range && animation.lastTime !== time) { animation.update(time); animation.lastTime = time; }
       for (const boats of boatBatches) if (Math.abs(boats.x - x) < range && boats.lastTime !== time) {
