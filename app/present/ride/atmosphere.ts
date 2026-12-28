@@ -91,6 +91,12 @@ function noiseTexture() {
   return t;
 }
 
+/**
+ * Solid things are drawn nearest-first by kind, so the two costliest surfaces, the painted
+ * ground and the clouded sky, are only worked out where nothing stands in front of them.
+ */
+export const DRAW_ORDER = { cart: -1, ground: 1, sky: 2 } as const;
+
 export type AtmosphereUniforms = ReturnType<typeof createAtmosphereUniforms>;
 /** Shared by the sky and by every outdoor material, so land and air always agree. */
 export function createAtmosphereUniforms() {
@@ -204,7 +210,7 @@ export function createAtmosphere(renderer: T.WebGLRenderer, scene: T.Scene, air:
   };
   const material = new T.ShaderMaterial({ uniforms, vertexShader: skyVertex, fragmentShader: skyFragment, side: T.BackSide, depthWrite: false, depthFunc: T.LessEqualDepth });
   const geometry = new T.SphereGeometry(10, 32, 24);
-  const sky = new T.Mesh(geometry, material); sky.frustumCulled = false; sky.renderOrder = -1; sky.name = "sky";
+  const sky = new T.Mesh(geometry, material); sky.frustumCulled = false; sky.renderOrder = DRAW_ORDER.sky; sky.name = "sky";
   // The same sky lights and is reflected by rails, water, brass and glass.
   const probeScene = new T.Scene(); probeScene.add(new T.Mesh(geometry, material));
   const pmrem = new T.PMREMGenerator(renderer);

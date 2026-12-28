@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { sampleTrack, type Track } from "@/lib/track";
 import type { RideTelemetry, RideView } from "@/lib/ride-path";
 import priceContext from "@/content/price-context.json";
@@ -6,9 +6,26 @@ import { priceOnDate, formatDailyPrice } from "@/lib/prices";
 import { formatEventRange, type PresentationEvent } from "@/lib/event-schema";
 import { CAMERA_VIEWS } from "../RideSettings";
 
-export default function RideHUD({ track, telemetry, view, onView, event }: {
-  track: Track; telemetry: RideTelemetry | null; view: RideView; onView: (view: RideView) => void; event: PresentationEvent;
+/**
+ * The ride reports its position ten times a second. Only the instruments listen, so the
+ * rest of the page is not worked through again on each report while the ride is drawing.
+ */
+export function createTelemetryStore() {
+  let value: RideTelemetry | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => value,
+    set: (next: RideTelemetry) => { value = next; for (const listener of listeners) listener(); },
+    subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+  };
+}
+export type TelemetryStore = ReturnType<typeof createTelemetryStore>;
+const noTelemetry = () => null;
+
+export default function RideHUD({ track, telemetryStore, view, onView, event }: {
+  track: Track; telemetryStore: TelemetryStore; view: RideView; onView: (view: RideView) => void; event: PresentationEvent;
 }) {
+  const telemetry = useSyncExternalStore(telemetryStore.subscribe, telemetryStore.get, noTelemetry);
   const line = useMemo(() => track.points.map((p, i) => `${i ? "L" : "M"}${(p.u * 300).toFixed(2)},${(52 - p.elevation * 46).toFixed(2)}`).join(" "), [track]);
   const u = telemetry?.u ?? track.stations[0].u;
   const point = sampleTrack(track, u);

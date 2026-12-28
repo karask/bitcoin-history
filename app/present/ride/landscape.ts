@@ -1,5 +1,5 @@
 import * as T from "three";
-import { applyAtmosphere, createAtmosphereUniforms } from "./atmosphere.ts";
+import { applyAtmosphere, createAtmosphereUniforms, DRAW_ORDER } from "./atmosphere.ts";
 import type { Track } from "../../../lib/track";
 import { createLandscapeLayout, landscapeRandom, stationGroves, woodland, type LandscapePath, type LandscapeRegion } from "./landscape-layout.ts";
 import { ModelBuilder, makeAnimal, makeBoat, makeHeron, makeHouse, makeShepherd, makeTree, makeUnderstory } from "./landscape-models.ts";
@@ -10,6 +10,33 @@ import { createLandscapeSurfaces } from "./landscape-surfaces.ts";
 
 type Placement = { x: number; y: number; z: number; scale: number; yaw: number; tint: number };
 type Chunk = { x: number; group: T.Group; detail: T.Group; placements: Map<string, Placement[]> };
+
+/**
+ * One chunk of ground spans both horizons, so half of it is always outside a phone's narrow
+ * view. Draw it as bands that can be skipped one by one. They share the chunk's vertices,
+ * normals and baked colours, so the surface is the same and has no seams.
+ */
+function splitGround(chunk: T.Group, groundMat: T.Material, rows: number, own: (g: T.BufferGeometry) => T.BufferGeometry): T.Mesh[] {
+  const bands: T.Mesh[] = [];
+  const land = chunk.children.find((o): o is T.Mesh<T.BufferGeometry> => o instanceof T.Mesh && o.material === groundMat);
+  if (!land) return bands;
+  const source = land.geometry, index = source.index!.array, perColumn = (rows - 1) * 6, columns = index.length / perColumn;
+  const cuts = [0, .17, .34, .5, .66, .83, 1].map(t => Math.round(t * (rows - 1)));
+  const bounds = new T.Box3(), point = new T.Vector3();
+  for (let band = 0; band < cuts.length - 1; band++) {
+    const part: number[] = []; bounds.makeEmpty();
+    for (let c = 0; c < columns; c++) for (let k = cuts[band] * 6; k < cuts[band + 1] * 6; k++) {
+      const vertex = index[c * perColumn + k]; part.push(vertex);
+      bounds.expandByPoint(point.fromBufferAttribute(source.getAttribute("position"), vertex));
+    }
+    const g = own(new T.BufferGeometry());
+    for (const [name, attribute] of Object.entries(source.attributes)) g.setAttribute(name, attribute);
+    g.setIndex(part); g.boundingBox = bounds.clone(); g.boundingSphere = bounds.getBoundingSphere(new T.Sphere());
+    const mesh = new T.Mesh(g, groundMat); mesh.receiveShadow = true; chunk.add(mesh); bands.push(mesh);
+  }
+  chunk.remove(land);
+  return bands;
+}
 
 export function createLandscape(path: LandscapePath, track: Track, air = createAtmosphereUniforms()) {
   const layout = createLandscapeLayout(path, track), group = new T.Group(); group.name = "living-landscape";
@@ -329,6 +356,7 @@ export function createLandscape(path: LandscapePath, track: Track, air = createA
   for (const m of [sculptureMat, treeMat, groundMat, waterMat, foamMat, grassMat, flowerMat]) applyAtmosphere(m, air, m === sculptureMat);
   // Bake surface detail once, without changing the heightfield or adding meshes.
   surfaces.apply(group);
+  const ground = chunks.flatMap(c => splitGround(c.group, groundMat, offsets.length, own));
   freezeStaticTransforms(group, animated);
   group.add(meadow.group);
   let disposed = false;
@@ -337,6 +365,8 @@ export function createLandscape(path: LandscapePath, track: Track, air = createA
     update(time: number, u: number, overview: boolean, quality: number) {
       const x = u * path.length, range = overview ? 6200 : quality > .4 ? 2900 : 2100;
       breeze.value = time;
+      // From high above, thin paving and ground are equally deep to the depth buffer: there the paving must come last.
+      for (const band of ground) band.renderOrder = overview ? 0 : DRAW_ORDER.ground;
       surfaces.update(time);
       const planting = meadow.update(x, time, !overview, quality);
       for (const chunk of chunks) { chunk.group.visible = Math.abs(chunk.x - x) < range; chunk.detail.visible = quality > .4 && Math.abs(chunk.x - x) < 750; }

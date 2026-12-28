@@ -6,6 +6,8 @@ const CELL = 40, CELLS = 9, BEHIND = 2, REACH = 92, TUFTS = 2600, FLOWERS = 210;
 /** Tufts placed per frame while riding: a new strip finishes long before it is near enough to see. */
 const PER_FRAME = 190;
 const FADE = 232;
+/** Each strip is planted in lanes across the track, so lanes outside the view are not drawn. */
+const LANES = 4;
 
 const petals: Record<Landscape, readonly number[]> = {
   pasture: [0xe2513a, 0xfff6e4, 0xf3c33f], forest: [0x8f86dd, 0xf6f1ff, 0xb7a4ee], gorge: [0xf8f3e2, 0xa37fd4, 0xf0cf55], alpine: [0xb884dd, 0xf28fb4, 0xfffaf0],
@@ -74,7 +76,8 @@ function applyMeadowShading(material: T.MeshStandardMaterial, time: { value: num
   material.customProgramCacheKey = () => `${previousKey.call(material)}|meadow-v1${flower ? "-flower" : ""}`;
 }
 
-type Strip = { index: number; grass: T.InstancedMesh; flowers: T.InstancedMesh; cursor: number; tufts: number; blooms: number };
+type Lane = { grass: T.InstancedMesh; flowers: T.InstancedMesh; tufts: number; blooms: number; low: number; high: number };
+type Strip = { index: number; lanes: Lane[]; cursor: number; blooms: number };
 
 /**
  * Grass and flowers beside the rail. A fixed pool of strips leapfrogs along with the
@@ -85,15 +88,18 @@ export function createMeadow(layout: LandscapeLayout, shade: GroundShade, materi
   const group = new T.Group(); group.name = "meadow";
   const time = { value: 0 }, near = bladeGeometry(9, true), far = bladeGeometry(9, false), bloom = flowerGeometry();
   applyMeadowShading(materials.grass, time, false); applyMeadowShading(materials.flowers, time, true);
-  const strips: Strip[] = Array.from({ length: CELLS }, () => {
-    const grass = new T.InstancedMesh(far, materials.grass, TUFTS), flowers = new T.InstancedMesh(bloom, materials.flowers, FLOWERS);
+  // Low-discrepancy planting fills the lanes almost evenly; the margin covers the difference.
+  const laneTufts = Math.ceil(TUFTS / LANES) + 40;
+  const strips: Strip[] = Array.from({ length: CELLS }, () => ({ index: Number.NaN, cursor: TUFTS, blooms: 0, lanes: Array.from({ length: LANES }, () => {
+    const grass = new T.InstancedMesh(far, materials.grass, laneTufts), flowers = new T.InstancedMesh(bloom, materials.flowers, FLOWERS);
     grass.setColorAt(0, new T.Color()); flowers.setColorAt(0, new T.Color());
     for (const mesh of [grass, flowers]) { mesh.count = 0; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.boundingSphere = new T.Sphere(new T.Vector3(), 1); group.add(mesh); }
-    return { index: Number.NaN, grass, flowers, cursor: TUFTS, tufts: 0, blooms: 0 };
-  });
+    return { grass, flowers, tufts: 0, blooms: 0, low: 0, high: 0 };
+  }) }));
+  const laneBox = new T.Box3();
   const dummy = new T.Object3D(), color = new T.Color(), normal = new T.Vector3();
   const plant = (strip: Strip, budget: number) => {
-    const { index, grass, flowers } = strip, fromTuft = strip.tufts, fromBloom = strip.blooms;
+    const { index, lanes } = strip, from = lanes.map(lane => [lane.tufts, lane.blooms]);
     const end = Math.min(TUFTS, strip.cursor + budget);
     for (; strip.cursor < end; strip.cursor++) {
       // A low-discrepancy sequence: any prefix is evenly spread, so lower detail simply draws fewer.
@@ -109,15 +115,32 @@ export function createMeadow(layout: LandscapeLayout, shade: GroundShade, materi
       const kind = layout.regionAt(x).kind, blooming = patch > .75 && strip.cursor % 4 === 0 && strip.blooms < FLOWERS;
       dummy.position.set(x, y - .06, z); dummy.rotation.set(0, r * 6.2832, 0);
       dummy.scale.setScalar(blooming ? .8 + r * .55 : (.78 + r * .62) * (1 + patch * .13) * (1.12 - Math.pow(Math.abs(side), 6) * .72)); dummy.updateMatrix();
+      const lane = lanes[Math.min(LANES - 1, Math.floor(fz * LANES))], { grass, flowers } = lane;
+      lane.low = Math.min(lane.low, y); lane.high = Math.max(lane.high, y);
       if (blooming) {
-        const list = petals[kind]; flowers.setMatrixAt(strip.blooms, dummy.matrix);
-        flowers.setColorAt(strip.blooms++, color.setHex(list[Math.floor((Math.sin(x * .05 - z * .08) * .5 + .5) * 2.4 + r * .6) % list.length]));
-      } else { grass.setMatrixAt(strip.tufts, dummy.matrix); grass.setColorAt(strip.tufts++, color.multiplyScalar(.76 + r * .16)); }
+        const list = petals[kind]; strip.blooms++; flowers.setMatrixAt(lane.blooms, dummy.matrix);
+        flowers.setColorAt(lane.blooms++, color.setHex(list[Math.floor((Math.sin(x * .05 - z * .08) * .5 + .5) * 2.4 + r * .6) % list.length]));
+      } else { grass.setMatrixAt(lane.tufts, dummy.matrix); grass.setColorAt(lane.tufts++, color.multiplyScalar(.76 + r * .16)); }
     }
-    for (const [mesh, from, to] of [[grass, fromTuft, strip.tufts], [flowers, fromBloom, strip.blooms]] as const) if (to > from) {
-      mesh.instanceMatrix.addUpdateRange(from * 16, (to - from) * 16); mesh.instanceMatrix.needsUpdate = true;
-      mesh.instanceColor!.addUpdateRange(from * 3, (to - from) * 3); mesh.instanceColor!.needsUpdate = true;
+    lanes.forEach((lane, i) => {
+      for (const [mesh, start, to] of [[lane.grass, from[i][0], lane.tufts], [lane.flowers, from[i][1], lane.blooms]] as const) if (to > start) {
+        mesh.instanceMatrix.addUpdateRange(start * 16, (to - start) * 16); mesh.instanceMatrix.needsUpdate = true;
+        mesh.instanceColor!.addUpdateRange(start * 3, (to - start) * 3); mesh.instanceColor!.needsUpdate = true;
+      }
+      fitLane(index, i, lane);
+    });
+  };
+  /** The box a lane can occupy, given how the track bends across the strip and the ground planted so far. */
+  const fitLane = (index: number, i: number, lane: Lane) => {
+    if (lane.low > lane.high) return;
+    const edge = (t: number) => { const side = t * 2 - 1; return Math.sign(side) * (4 + Math.pow(Math.abs(side), 1.25) * REACH); };
+    laneBox.makeEmpty();
+    for (let k = 0; k <= 8; k++) {
+      const x = (index + k / 8) * CELL, z = layout.route(x).z;
+      for (const t of [i / LANES, (i + 1) / LANES]) laneBox.expandByPoint(dummy.position.set(x, lane.low, z + edge(t)));
     }
+    laneBox.max.y = lane.high; laneBox.expandByScalar(4); // Blade length, sway and the bend between samples.
+    laneBox.getBoundingSphere(lane.grass.boundingSphere!); lane.flowers.boundingSphere!.copy(lane.grass.boundingSphere!);
   };
   let last = Number.NaN;
   return {
@@ -131,11 +154,10 @@ export function createMeadow(layout: LandscapeLayout, shade: GroundShade, materi
       for (const strip of strips) missing.delete(strip.index);
       for (const strip of strips) if (!(strip.index >= first && strip.index < first + CELLS)) {
         const next = missing.values().next().value!; missing.delete(next);
-        strip.index = next; strip.cursor = strip.tufts = strip.blooms = 0;
-        const cx = (next + .5) * CELL, route = layout.route(cx);
-        for (const mesh of [strip.grass, strip.flowers]) {
-          mesh.boundingSphere!.set(new T.Vector3(cx, route.y - 10, route.z), 118);
-          mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceColor!.clearUpdateRanges();
+        strip.index = next; strip.cursor = strip.blooms = 0;
+        for (const lane of strip.lanes) {
+          lane.tufts = lane.blooms = 0; lane.low = Infinity; lane.high = -Infinity;
+          for (const mesh of [lane.grass, lane.flowers]) { mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceColor!.clearUpdateRanges(); }
         }
       }
       let budget = jumped ? Infinity : PER_FRAME, pending = false;
@@ -143,11 +165,14 @@ export function createMeadow(layout: LandscapeLayout, shade: GroundShade, materi
         if (strip.cursor < TUFTS && budget > 0) { const before = strip.cursor; plant(strip, budget); budget -= strip.cursor - before; }
         pending ||= strip.cursor < TUFTS;
         const distance = Math.abs((strip.index + .5) * CELL - x), density = quality > .9 ? 1 : quality > .7 ? .72 : .4;
-        strip.grass.geometry = distance < 70 && quality > .7 ? near : far;
-        strip.grass.count = Math.floor(strip.tufts * density); strip.flowers.count = strip.blooms;
+        for (const lane of strip.lanes) {
+          lane.grass.geometry = distance < 70 && quality > .7 ? near : far;
+          lane.grass.count = Math.floor(lane.tufts * density); lane.flowers.count = lane.blooms;
+          lane.grass.visible = lane.grass.count > 0; lane.flowers.visible = lane.blooms > 0;
+        }
       }
       return pending;
     },
-    dispose() { for (const { grass, flowers } of strips) { grass.dispose(); flowers.dispose(); } near.dispose(); far.dispose(); bloom.dispose(); group.clear(); },
+    dispose() { for (const { lanes } of strips) for (const { grass, flowers } of lanes) { grass.dispose(); flowers.dispose(); } near.dispose(); far.dispose(); bloom.dispose(); group.clear(); },
   };
 }

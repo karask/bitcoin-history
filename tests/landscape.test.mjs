@@ -143,6 +143,27 @@ test("the sea never sits above the rail beside it", () => {
   }
 });
 
+test("ground bands draw every triangle of a chunk once and are bounded by it", () => {
+  const { track, path } = make(events.filter(e => e.significance === "landmark")), world = createLandscape(path, track);
+  const chunks = new Map();
+  world.group.traverse(o => { if (o.isMesh && o.receiveShadow && o.geometry.index && o.geometry.getAttribute("uv") && !o.isInstancedMesh) {
+    const key = o.geometry.getAttribute("position"); chunks.set(key, [...chunks.get(key) ?? [], o]);
+  } });
+  assert.ok(chunks.size > 3);
+  const at = new T.Vector3();
+  for (const [position, bands] of chunks) {
+    assert.equal(bands.length, 6);
+    const drawn = new Set(); let triangles = 0;
+    for (const { geometry } of bands) for (let i = 0; i < geometry.index.count; i++) {
+      drawn.add(geometry.index.getX(i)); if (i % 3 === 0) triangles++;
+      assert.ok(at.fromBufferAttribute(position, geometry.index.getX(i)).distanceTo(geometry.boundingSphere.center) <= geometry.boundingSphere.radius + .01);
+    }
+    assert.equal(drawn.size, position.count, "every vertex of the chunk is used");
+    const rows = 137; assert.equal(triangles, (position.count / rows - 1) * (rows - 1) * 2);
+  }
+  world.dispose();
+});
+
 test("a fixed pool of grass follows the train and keeps clear of rail, exhibits and water", () => {
   const { track, path } = make(events.filter(e => e.significance === "landmark"));
   const world = createLandscape(path, track), land = world.layout, meadow = world.group.getObjectByName("meadow");
@@ -161,9 +182,11 @@ test("a fixed pool of grass follows the train and keeps clear of rail, exhibits 
   for (const u of [0, .2, .45, .7, 1]) {
     settle(u);
     assert.deepEqual([...meadow.children], strips, "the pool never grows");
-    let planted = 0;
+    let planted = 0; const vertex = new T.Vector3();
     for (const strip of strips) for (let i = 0; i < strip.count; i++) {
       strip.getMatrixAt(i, place); at.setFromMatrixPosition(place); planted++;
+      const bounds = strip.boundingSphere, reach = vertex.set(0, 2, 0).applyMatrix4(place).distanceTo(bounds.center);
+      assert.ok(reach < bounds.radius, "a lane is never hidden while one of its plants could be in view");
       assert.ok(Math.abs(at.z - land.route(at.x).z) >= 3.9, "nothing grows between the rails");
       assert.ok(!land.nearStation(at.x, at.z, -3.6), "nothing grows through an exhibit");
       assert.ok(land.dry(at.x, at.z), "nothing grows in open water");
