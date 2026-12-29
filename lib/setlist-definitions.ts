@@ -86,7 +86,7 @@ export const setlists: Setlist[] = [
     accent: "protocol",
     // Every chain split and contested activation in the archive fits; 2026's BIP 110 and
     // eCash forks would otherwise push out the SegWit2x story's opening chapters.
-    limit: 26,
+    limit: 27,
     select: (event) =>
       event.kind === "fork"
       || (event.kind === "activation" && event.significance !== "context")
@@ -94,7 +94,7 @@ export const setlists: Setlist[] = [
     // Not forks or activations, but the same argument: who sets node policy, and how
     // the rules might change to survive quantum computers. Core 31's cluster mempool
     // is the next node-policy change after v30's.
-    feature: ["bitcoin-core-v30-op-return-policy", "bitcoin-core-31-cluster-mempool", "bip360-post-quantum-output-type"],
+    feature: ["bitcoin-core-v30-op-return-policy", "bitcoin-core-31-cluster-mempool", "bip360-post-quantum-output-type", "post-quantum-signatures-joint-statement"],
   },
   {
     id: "boom-and-bust",

@@ -228,6 +228,10 @@ assign("protocol", "split", "stalled", `bip110-forced-soft-fork-fails`);
 assign("protocol", "split", "forked", `ecash-hard-fork-launches`);
 assign("security", "multi-chain", "stolen", `binance-north-korea-theft`);
 
+// December 2026 additions. The developers' pledge shares BIP 360's scene, plus nine signatures.
+assign("market", "price", "crash", `bitcoin-december-2026-cryptography-scare`);
+assign("protocol", "post-quantum", "prioritized", `post-quantum-signatures-joint-statement`);
+
 export const exhibitDesigns: Readonly<Record<string, Readonly<ExhibitDesign>>> = designs;
 export function exhibitDesign(event: Pick<PresentationEvent, "slug">): Readonly<ExhibitDesign> {
   // A safe archival display for future records; coverage tests require an explicit

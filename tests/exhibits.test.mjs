@@ -13,8 +13,8 @@ const record = slug => all.find(e => e.slug === slug);
 const prices = JSON.parse(await readFile(new URL("../content/price-context.json", import.meta.url), "utf8")).values;
 const design = slug => exhibitDesign(record(slug));
 
-test("all 295 records have explicit, non-orphaned editorial assignments", () => {
-  assert.equal(all.length, 295);
+test("all 297 records have explicit, non-orphaned editorial assignments", () => {
+  assert.equal(all.length, 297);
   assert.deepEqual(Object.keys(exhibitDesigns).sort(), all.map(e => e.slug).sort());
   assert.equal(new Set(Object.values(exhibitDesigns).map(d => d.kind)).size, 24);
 });
@@ -42,6 +42,8 @@ test("scenes encode the affected asset and do not imply a conviction or enacted 
       ["binance-north-korea-theft", "affected-asset:MULTI-CHAIN"],
       ["bip110-forced-soft-fork-fails", "stalled-minority-branch"],
       ["ecash-hard-fork-launches", "separate-chains"],
+      ["post-quantum-signatures-joint-statement", "nine-signatures"],
+      ["bitcoin-december-2026-cryptography-scare", "rockslide-breaks-trail"],
       ["coinbase-customer-data-theft", "identity-records-not-coin-theft"],
       ["charlie-shrem-charged", "allegations-not-conviction"],
       ["fit21-passes-us-house", "legislative-stage:1"],

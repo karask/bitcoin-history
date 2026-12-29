@@ -7463,7 +7463,8 @@
     "related": [
       "bitcoin-2025-all-time-high",
       "october-2025-liquidation-event",
-      "strategy-sells-bitcoin"
+      "strategy-sells-bitcoin",
+      "bitcoin-december-2026-cryptography-scare"
     ]
   },
   {
@@ -7515,7 +7516,8 @@
     ],
     "related": [
       "taproot-bips-published",
-      "taproot-activates"
+      "taproot-activates",
+      "post-quantum-signatures-joint-statement"
     ]
   },
   {
@@ -8192,6 +8194,147 @@
     "related": [
       "bybit-exchange-theft",
       "binance-bitcoin-hot-wallet-hack"
+    ]
+  },
+  {
+    "slug": "post-quantum-signatures-joint-statement",
+    "date": "2026-12-03",
+    "precision": "day",
+    "title": "Nine Bitcoin developers put post-quantum signatures first",
+    "summary": "Nine long-time developers called post-quantum signatures their top priority and promised draft proposals by the end of January 2027.",
+    "details": "Antoine Poinsot, Cory Fields, Greg Sanders, Jonas Nick, Matt Corallo, Michael Ford, Murch, Pieter Wuille and Tim Ruffing signed as individuals, a day after U.S. agencies urged faster post-quantum migration. They planned to draft a signature scheme, its integration into Bitcoin Script and at least one new output type, so that coins could be spent safely without relying only on elliptic-curve cryptography. They said they knew of no concrete attack. The pledge covered draft texts, not an activation date.",
+    "whyItMatters": "Preparing for quantum computers had been one research topic among many. Here several of the people who write and review Bitcoin's consensus code publicly put it ahead of their other work and attached a date.",
+    "category": "protocol",
+    "categories": [
+      "protocol"
+    ],
+    "kind": "research",
+    "scope": "protocol",
+    "significance": "major",
+    "curated": true,
+    "places": [
+      {
+        "country": "XX"
+      }
+    ],
+    "tags": [
+      "quantum resistance",
+      "post-quantum signatures",
+      "Bitcoin Script",
+      "soft fork"
+    ],
+    "actors": [
+      "Antoine Poinsot",
+      "Cory Fields",
+      "Greg Sanders",
+      "Jonas Nick",
+      "Matt Corallo",
+      "Michael Ford",
+      "Murch",
+      "Pieter Wuille",
+      "Tim Ruffing"
+    ],
+    "evidence": "documented",
+    "technicalNote": "Changing Bitcoin's signatures needs new consensus rules, adopted through a soft fork, and then owners must move their coins to the new outputs. The statement itself changed nothing on the network.",
+    "sources": [
+      {
+        "title": "Joint statement on post-quantum signature prioritization",
+        "publisher": "Delving Bitcoin",
+        "url": "https://delvingbitcoin.org/t/joint-statement-on-post-quantum-signature-prioritization/3166",
+        "type": "primary"
+      },
+      {
+        "title": "Joint statement on post-quantum signature prioritization",
+        "publisher": "Bitcoin Development Mailing List",
+        "url": "https://groups.google.com/g/bitcoindev/c/5f2hUqD60ic/m/VYkLLjHhAAAJ",
+        "type": "primary"
+      },
+      {
+        "title": "Bitcoin Developers Prioritize Post-Quantum Signatures",
+        "publisher": "Bitcoin Magazine",
+        "url": "https://bitcoinmagazine.com/news/bitcoin-developers-post-quantum-signatures",
+        "type": "secondary"
+      }
+    ],
+    "related": [
+      "bip360-post-quantum-output-type",
+      "bitcoin-december-2026-cryptography-scare",
+      "taproot-activates"
+    ]
+  },
+  {
+    "slug": "bitcoin-december-2026-cryptography-scare",
+    "date": "2026-12-05",
+    "precision": "day",
+    "title": "A cryptography scare sends bitcoin below $41,000",
+    "summary": "Bitcoin lost more than a quarter of its value in three days after U.S. agencies said AI labs had found weaknesses in cryptography now in use.",
+    "details": "On December 2 the U.S. National Cyber Director, the NSA and CISA urged a faster move to post-quantum cryptography, while saying the discoveries posed no immediate and widespread threat. Bitcoin, already weakened by record ETF outflows in November, fell from about $59,000 that day to below $41,000 on December 5, its lowest price since January 2024. Glassnode counted about $4 billion of realized losses on December 3 alone. On December 5 OpenAI and Anthropic said their unreleased models had found the weaknesses, without naming the algorithms. The daily price was back above $46,000 on December 6.",
+    "whyItMatters": "No exchange, lender or blockchain had failed, and no break of Bitcoin's signatures had been shown. The market was pricing doubt about the mathematics underneath Bitcoin, and about how quickly its users could replace it.",
+    "category": "finance",
+    "categories": [
+      "finance",
+      "crisis"
+    ],
+    "kind": "record",
+    "scope": "ecosystem",
+    "significance": "major",
+    "curated": true,
+    "places": [
+      {
+        "country": "XX"
+      }
+    ],
+    "tags": [
+      "price",
+      "drawdown",
+      "cryptography",
+      "quantum resistance",
+      "artificial intelligence"
+    ],
+    "actors": [
+      "Bitcoin traders",
+      "National Security Agency",
+      "OpenAI",
+      "Anthropic"
+    ],
+    "evidence": "well-supported",
+    "technicalNote": "The New York Times reported that the weakness concerns elliptic-curve cryptography, the family Bitcoin's signatures belong to. As of late December 2026 the companies had not confirmed this, and it was not publicly known whether Bitcoin's secp256k1 curve was affected. Exchange lows on December 5 differ slightly, at around $40,800 to $40,900.",
+    "sources": [
+      {
+        "title": "Joint Statement from ONCD, NSA, and CISA on Recent Advances in Cryptographic and Cybersecurity Capabilities",
+        "publisher": "National Security Agency",
+        "url": "https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/article/4662453/joint-statement-from-oncd-nsa-and-cisa-on-recent-advances-in-cryptographic-and/",
+        "type": "primary"
+      },
+      {
+        "title": "Bitcoin slips below $47,000 as quantum computing risk lingers",
+        "publisher": "Yahoo Finance",
+        "url": "https://finance.yahoo.com/markets/crypto/article/bitcoin-plunges-below-43000-as-quantum-computing-fears-mount-235705075.html",
+        "type": "secondary"
+      },
+      {
+        "title": "Bitcoin ETFs shed $716 million as volume spikes amid 'largest capitulation day ever'",
+        "publisher": "The Block",
+        "url": "https://www.theblock.co/news/markets/2026-12-04-bitcoin-etfs-shed-716-million-as-volume-spikes-amid-largest-capitulation-day-ever-450147",
+        "type": "secondary"
+      },
+      {
+        "title": "Anthropic, OpenAI discover 'serious' weakness in elliptic-curve cryptography: NYT",
+        "publisher": "The Block",
+        "url": "https://www.theblock.co/news/web3/2026-12-08-anthropic-openai-weakness-elliptic-curve-cryptography-nyt-451185",
+        "type": "secondary"
+      },
+      {
+        "title": "Bitcoin reference rate (PriceUSD)",
+        "publisher": "Coin Metrics",
+        "url": "https://docs.coinmetrics.io/api/v4/",
+        "type": "primary"
+      }
+    ],
+    "related": [
+      "post-quantum-signatures-joint-statement",
+      "bitcoin-2026-drawdown",
+      "bip360-post-quantum-output-type"
     ]
   }
 ]

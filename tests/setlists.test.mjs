@@ -128,6 +128,16 @@ test("records from the November 2026 review join their shows", () => {
   }
 });
 
+test("records from the December 2026 review join their shows", () => {
+  for (const [slug, id] of Object.entries({
+    "post-quantum-signatures-joint-statement": "fork-wars",
+    "bitcoin-december-2026-cryptography-scare": "boom-and-bust",
+  })) {
+    assert.ok(bySlug.has(slug), `${slug} is not in the corpus`);
+    assert.ok(slugsOf(id).has(slug), `${slug} is not in ${id}`);
+  }
+});
+
 test("the machine's minor chapters are about mining, not merely tagged with it", () => {
   const machine = show("the-machine");
   for (const event of machine) {

@@ -318,7 +318,12 @@ export function protocolScene(k: ExhibitKit) {
   } else {
     for (let i = 0; i < 4; i++) { block(-10 + i * 6.7, 6, 1, i === 3 ? m.brass : m.steel, motif === "height" ? String((k.event.blockHeight ?? 227931) + i - 3) : ["INPUT", "SCRIPT", "CHECK", "OUTPUT"][i]); if (i) k.tube([[-10 + (i - 1) * 6.7, 6, 1], [-10 + i * 6.7, 6, 1]], .13); }
     if (motif === "data") for (let i = 0; i < 8; i++) k.box(-6 + i * 1.7, 10.5, -2, 1, 3 + i % 2, 1, m.blue);
-    else k.framed(k.event.bip ? `BIP ${k.event.bip}` : words(motif), 0, 12.8, -7, 17, 2.5);
+    else if (state === "prioritized") {
+      // One seal for each developer who signed the joint statement.
+      for (let i = 0; i < 9; i++) { k.box(-9.6 + i * 2.4, 9.6, 1, 1.7, 2.3, .3, m.paper); k.sphere(-9.6 + i * 2.4, 9.1, 1.25, .36, m.red); }
+      k.mark("nine-signatures");
+      k.framed(words(motif), 0, 13.4, -7, 17, 2.5);
+    } else k.framed(k.event.bip ? `BIP ${k.event.bip}` : words(motif), 0, 12.8, -7, 17, 2.5);
     k.mark(motif);
   }
   stateCard(k, `${words(motif)} / ${words(state)}`);
