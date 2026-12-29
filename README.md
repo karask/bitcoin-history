@@ -72,8 +72,8 @@ brings them back, and keyboard focus keeps them visible.
 
 ### Data and interpretation
 
-The rail follows a **smoothed price trend**, derived from 5,925 bundled Coin Metrics
-daily PriceUSD observations (18 July 2010–6 October 2026). Centered Gaussian weighting
+The rail follows a **smoothed price trend**, derived from 6,008 bundled Coin Metrics
+daily PriceUSD observations (18 July 2010–28 December 2026). Centered Gaussian weighting
 over ±7 days in log-price space removes small daily oscillations. After calendar
 compression, positive-weight spatial filtering rounds the rail with a minimum
 100-world-unit Gaussian sigma, widened adaptively for tight curvature. Vertical
